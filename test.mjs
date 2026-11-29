@@ -1247,3 +1247,34 @@ assert.equal((await a('/direct/message/'+mid,'DELETE')).s,200,'صاحب الرس
 assert.equal((await a('/direct/'+bid)).j.messages.some(m=>m.id===mid),false,'الرسالة اختفت من المحادثة');
 assert.notEqual((await fetch(B+'/api/files/'+att)).status,200,'المرفق حُذف من الخادم');
 });
+
+test('بصمة المحادثة /sig: تتغير مع الرسائل فقط، وتتطلب الدخول',async()=>{
+const a=await cl();await a('/register','POST',{name:'عميل بصمة',email:'sig1@t.sa',password:'12345678',terms:1,age:1,phone:ph()});
+const b=await cl();await b('/register','POST',{name:'مساعد بصمة',email:'sig2@t.sa',password:'12345678',terms:1,age:1,phone:ph()});
+const aid=(await a('/me')).j.user.id,bid=(await b('/me')).j.user.id;
+assert.equal((await cl()('/direct/'+bid+'/sig')).s,401,'يتطلب تسجيل الدخول');
+assert.equal((await a('/direct/'+aid+'/sig')).s,400,'لا بصمة مع النفس');
+const s0=(await a('/direct/'+bid+'/sig')).j.sig;assert.ok(typeof s0==='string'&&s0.length>0);
+assert.equal((await a('/direct/'+bid+'/sig')).j.sig,s0,'لا تغيّر بلا رسائل');
+await a('/direct/'+bid,'POST',{body:'مرحبا'});
+const s1=(await a('/direct/'+bid+'/sig')).j.sig;assert.notEqual(s1,s0,'تتغير برسالة جديدة');
+assert.equal((await b('/direct/'+aid+'/sig')).j.sig,s1,'الطرفان يريان البصمة نفسها');
+await b('/direct/'+aid,'POST',{body:'أهلا'});
+assert.notEqual((await a('/direct/'+bid+'/sig')).j.sig,s1,'ورد الطرف الآخر يغيّرها');
+});
+
+test('حد محاولات الدخول يصمد أمام الطلبات المتوازية (التحقق غير متزامن)',async()=>{
+const u=await cl();await u('/register','POST',{name:'قفل دخول',email:'lock1@t.sa',password:'12345678',terms:1,age:1,phone:ph()});
+const rs=await Promise.all(Array.from({length:20},()=>cl()('/login','POST',{email:'lock1@t.sa',password:'wrong-password'})));
+const n401=rs.filter(r=>r.s===401).length,n429=rs.filter(r=>r.s===429).length;
+assert.equal(n401+n429,20);assert.ok(n401<=8,'لا أكثر من 8 محاولات خاطئة تُفحص، والباقي 429: '+n401);
+assert.equal((await cl()('/login','POST',{email:'lock1@t.sa',password:'12345678'})).s,429,'الحساب مقفل مؤقتًا حتى مع كلمة صحيحة');
+const ok=await cl()('/login','POST',{email:'sig1@t.sa',password:'12345678'});assert.equal(ok.s,200,'الدخول الصحيح يعمل');
+});
+
+test('فهارس الأداء موجودة، وصفحة الواجهة مضغوطة مع ETag',async()=>{
+const d=new DatabaseSync(DBF);const names=new Set(d.prepare("SELECT name FROM sqlite_master WHERE type='index'").all().map(r=>r.name));d.close();
+for(const n of ['ix_tasks_client_id_helper_id_status','ix_notifications_user_id_read','ix_agreements_a_id_b_id','ix_direct_messages_to_id_from_id_created_at','ix_points_ledger_user_id_id'])assert.ok(names.has(n),'فهرس ناقص: '+n);
+const r=await fetch(B+'/',{headers:{'accept-encoding':'gzip'}});assert.equal(r.status,200);assert.equal(r.headers.get('content-encoding'),'gzip');const et=r.headers.get('etag');assert.ok(et);await r.arrayBuffer();
+const r2=await fetch(B+'/',{headers:{'if-none-match':et}});assert.equal(r2.status,304);
+});

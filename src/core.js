@@ -1,6 +1,7 @@
 import {sendWebPush,vapidProblem,cleanKey,pushFailure} from './push-crypto.js';
 import {SKILL_SEED, ASSIST_CITIES, CANCEL_REASONS, CATALOG, EXTRA_KEYWORDS, NEW_CATALOG} from '../data.js';
 import {DatabaseSync} from 'node:sqlite';
+import * as SQLITE from 'node:sqlite';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
@@ -10,6 +11,11 @@ const PORT=+process.env.PORT||3000,ADMINS=new Set((process.env.ADMIN_EMAIL||'').
 const DB_PATH=process.env.DB_FILE||'data.db',RESTORE_PENDING=DB_PATH+'.restore';
 if(fs.existsSync(RESTORE_PENDING)){for(const x of [DB_PATH+'-wal',DB_PATH+'-shm'])if(fs.existsSync(x))fs.unlinkSync(x);fs.renameSync(RESTORE_PENDING,DB_PATH);console.log('restore: تم تطبيق الاستعادة من نسخة احتياطية')}
 const db=new DatabaseSync(DB_PATH);
+// كاش للاستعلامات المحضّرة: كل نص SQL يُحضَّر مرة واحدة فقط بدل كل طلب (يغطي كل من يستدعي db.prepare مباشرة)
+{const rawPrepare=db.prepare.bind(db),cache=new Map();db.prepare=sql=>{let s=cache.get(sql);if(s)return s;s=rawPrepare(sql);if(cache.size>=500)cache.clear();cache.set(sql,s);return s}}
+// إعدادات الأداء: synchronous=NORMAL آمن مع WAL (لا تلف في القاعدة، وأسوأ حالة فقدان آخر عمليات عند انقطاع كهرباء الجهاز نفسه). للإبقاء على FULL اضبط DB_SYNCHRONOUS=FULL
+const SYNC=/^(FULL|NORMAL)$/i.test(process.env.DB_SYNCHRONOUS||'')?process.env.DB_SYNCHRONOUS.toUpperCase():'NORMAL';
+db.exec(`PRAGMA busy_timeout=5000;PRAGMA synchronous=${SYNC};PRAGMA cache_size=-16000;PRAGMA temp_store=MEMORY;PRAGMA mmap_size=67108864;PRAGMA journal_size_limit=67108864;`);
 db.exec(`PRAGMA foreign_keys=ON;PRAGMA journal_mode=WAL;
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,name TEXT NOT NULL,email TEXT UNIQUE NOT NULL,pass TEXT NOT NULL,city TEXT,role TEXT NOT NULL DEFAULT 'user',active INT NOT NULL DEFAULT 1,created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,user_id INT NOT NULL REFERENCES users(id),exp INT NOT NULL);
@@ -123,10 +129,32 @@ try{db.exec("ALTER TABLE skill_categories ADD COLUMN mode TEXT NOT NULL DEFAULT 
 db.exec("UPDATE users SET account_type='helper' WHERE account_type='client' AND id IN (SELECT user_id FROM user_sections)");
 // تنظيف لمرة واحدة: الهوية والآيبان القديمان في users (النسخة الفعلية للآيبان في helper_extra). يُسجَّل في settings فلا يتكرر عند كل تشغيل
 if(!get("SELECT 1 x FROM settings WHERE key='legacy_pii_scrubbed'")){db.exec("UPDATE users SET iban=NULL,national_id=NULL");run("INSERT OR REPLACE INTO settings(key,value) VALUES('legacy_pii_scrubbed','1')")}
+// ---- فهارس الأداء: كلها IF NOT EXISTS ولا تمس البيانات. كل فهرس في try حتى لا يوقف التشغيل لو غاب جدول أو عمود ----
+for(const s of [
+ 'direct_messages(from_id,to_id,id)','direct_messages(to_id,from_id,created_at)','direct_messages(to_id,from_id,id)',
+ 'direct_messages(attachment_id) WHERE attachment_id IS NOT NULL',
+ 'tasks(client_id,helper_id,status)','tasks(helper_id,client_id,status)','tasks(agreement_id)',
+ 'notifications(user_id,read)','notifications(user_id,id)',
+ 'agreements(a_id,b_id)','agreements(b_id,a_id)','agreements(status)','agreements(paid_at)','agreements(created_at)',
+ 'points_ledger(user_id,id)','push_subscriptions(user_id)','ratings(ratee_id,hidden)',
+ 'user_sections(category_id)','users(role)','users(account_type,active)','users(created_at)','users(referred_by)',
+ 'sessions(user_id)','sessions(exp)','agreement_commissions(helper_id,status)','agreement_commissions(status)',
+ 'reports(status)','blocks(blocked_id)','attachments(user_id,created_at)','portfolio(user_id)','portfolio(attachment_id)',
+ 'user_follows(followed_id)','audit_log(action)','platform_invoices(helper_id,status)','shop_products(image_id)',
+ 'failed_searches(at)','login_attempts(t)','helper_extra(attachment_id)','helper_docs(attachment_id)','section_keywords(word)','notifications(created_at)'
+]){const name='ix_'+s.replace(/ WHERE.*$/,'').replace(/[^a-z_]+/gi,'_').replace(/_+$/,'');try{db.exec(`CREATE INDEX IF NOT EXISTS ${name} ON ${s}`)}catch(e){console.warn('index:',name,e.message)}}
+try{db.exec('PRAGMA analysis_limit=400;ANALYZE')}catch{}
 const err=(s,m)=>Object.assign(new Error(m),{s});
 const tx=f=>{db.exec('BEGIN IMMEDIATE');try{const r=f();db.exec('COMMIT');return r}catch(e){db.exec('ROLLBACK');throw e}};
 const hash=p=>{const s=crypto.randomBytes(16).toString('hex');return s+':'+crypto.scryptSync(p,s,64).toString('hex')};
 const check=(p,h)=>{try{const [s,x]=String(h||'').split(':');if(!s||!x)return false;const a=crypto.scryptSync(p,s,64),b=Buffer.from(x,'hex');return b.length===a.length&&crypto.timingSafeEqual(a,b)}catch{return false}};
+// scrypt غير المتزامن يعمل في خيوط النظام فلا يجمّد الخادم أثناء موجات الدخول والتسجيل؛ ونحدّ عدد العمليات المتوازية وطابور الانتظار
+const SCRYPT_MAX=Math.max(1,+process.env.SCRYPT_CONCURRENCY||2),SCRYPT_QUEUE=+process.env.SCRYPT_QUEUE||60;let scryptRun=0;const scryptWait=[];
+const scryptSlot=()=>new Promise((ok,no)=>{if(scryptRun<SCRYPT_MAX){scryptRun++;return ok()}if(scryptWait.length>=SCRYPT_QUEUE)return no(err(503,'الخادم مشغول الآن، حاول بعد لحظات'));scryptWait.push(ok)});
+const scryptDone=()=>{const n=scryptWait.shift();if(n)n();else scryptRun--};
+const scryptAsync=(p,s)=>new Promise((ok,no)=>crypto.scrypt(p,s,64,(e,k)=>e?no(e):ok(k)));
+const hashAsync=async p=>{await scryptSlot();try{const s=crypto.randomBytes(16).toString('hex');return s+':'+(await scryptAsync(p,s)).toString('hex')}finally{scryptDone()}};
+const checkAsync=async(p,h)=>{const [s,x]=String(h||'').split(':');if(!s||!x)return false;await scryptSlot();try{const a=await scryptAsync(p,s),b=Buffer.from(x,'hex');return b.length===a.length&&crypto.timingSafeEqual(a,b)}catch(e){if(e&&e.s)throw e;return false}finally{scryptDone()}};
 const notify=(u,t,l,{mail=true}={})=>{l=safeLink(l);const r=run('INSERT INTO notifications(user_id,text,link) VALUES(?,?,?)',u,t,l??null);pushTo(u,t,l);if(mail)notifyEmail(u,'إشعار جديد',t,l&&l.startsWith('#/')?l.slice(1):'/notifs');return r};
 const pushHits=new Map();
 const vapidSubject=()=>{const ok=v=>v&&/^(mailto:[^@\s]+@[^@\s]+\.[^@\s]+|https:\/\/[^\s]+)$/.test(v)&&!/example\.(com|org|net)/i.test(v);const e=process.env.VAPID_SUBJECT,a=ADMIN?'mailto:'+ADMIN:'',u=(process.env.APP_URL||'').replace(/\/$/,'');return ok(e)?e:ok(a)?a:ok(u)?u:e||'mailto:admin@example.com'};
@@ -152,6 +180,8 @@ const audit=(a,act,d)=>run('INSERT INTO audit_log(admin_id,action,detail) VALUES
 const safeLink=l=>{const s=String(l??'');return s.length<=200&&/^#\/[A-Za-z0-9_\-\/.?=&%#]*$/.test(s)?s:null};
 // نسخة احتياطية بصلاحية 0600 من لحظة الإنشاء: يُنشأ ملف فارغ مقيّد أولًا ثم يُملأ بـ VACUUM INTO
 const vacuumTo=f=>{fs.writeFileSync(f,'',{mode:0o600,flag:'wx'});try{db.exec(`VACUUM INTO '${f.replace(/'/g,"''")}'`);fs.chmodSync(f,0o600)}catch(e){try{fs.unlinkSync(f)}catch{}throw e}};
+// نسخة احتياطية دورية دون تجميد الخادم: backup() يعمل على دفعات (متوفر من Node 22.16)، وإلا نرجع إلى VACUUM INTO المتزامن
+const backupTo=async f=>{if(typeof SQLITE.backup!=='function')return vacuumTo(f);fs.writeFileSync(f,'',{mode:0o600,flag:'wx'});try{await SQLITE.backup(db,f,{rate:64});fs.chmodSync(f,0o600)}catch(e){try{fs.unlinkSync(f)}catch{}throw e}};
 // إزالة السلة والفواتير المؤقتة مرة واحدة (بطلب المالك): نسخة احتياطية أولًا، ثم حذف الفواتير وجدول السلة
 {const cartTbl=db.prepare("SELECT 1 x FROM sqlite_master WHERE type='table' AND name='shop_cart'").get();
 const tmpInv=db.prepare("SELECT COUNT(*) n FROM direct_messages WHERE body LIKE '[فاتورة المتجر]%'").get().n;
@@ -178,7 +208,7 @@ const num=(v,n)=>{if(v===''||v==null)return null;v=Number(v);if(!(v>=0)||v>1e7)t
 const R=[],route=(m,p,f)=>R.push([m,new RegExp('^/api'+p+'$'),f]);
 
 
-const SET=()=>Object.fromEntries(all('SELECT key,value FROM settings').map(r=>[r.key,r.value]));
+const SET=()=>Object.fromEntries(all("SELECT key,value FROM settings WHERE key<'chatread:' OR key>='chatread;'").map(r=>[r.key,r.value]));
 const restricted=uid=>{const x=get("SELECT flagged,cash_hold,(suspended_until>datetime('now')) on_hold FROM users WHERE id=?",uid);
 if(x?.flagged)throw err(403,'حسابك قيد مراجعة الإدارة بسبب تكرار الإلغاء بعد الاختيار');
 if(x?.on_hold)throw err(403,'حسابك موقوف مؤقتًا عن النشر والتقدم بسبب تكرار الإلغاء');
@@ -274,7 +304,7 @@ const cityOpen=city=>{
   return true;
 };
 
-export {pushCfg,pushKeyProblem,pushTest,verified,cityCoverage,cityOpen,CITY_OPEN_PCT,macOf,DB_PATH, notifyEmail, activateVatIfNeeded, supplyOf, RESTORE_PENDING, route, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, chatUnreadOf, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, PV, TERMS_VERSION, VERIFY_REQUIRED, cleanSections, hesc, issueVerify, own, pledgeBody, resolveSkills, saveSections, saveSpecialties, sendMail, sha, ACT, applyPenalty, blocked, cleanSearch, hx, likeEsc, matchSections, msgMailAt, notifyMessageMail, stripAl, toksOf, hitOr429, can, helperOf, clientOf, ensureCommission, needsVat, commissionPctFor, COMMISSION_PCT, syncCashHold, helperHalaSecret, encSecret, secretsKey, safeLink, vacuumTo};
+export {pushCfg,pushKeyProblem,pushTest,verified,cityCoverage,cityOpen,CITY_OPEN_PCT,macOf,DB_PATH, notifyEmail, activateVatIfNeeded, supplyOf, RESTORE_PENDING, route, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, chatUnreadOf, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, PV, TERMS_VERSION, VERIFY_REQUIRED, cleanSections, hesc, issueVerify, own, pledgeBody, resolveSkills, saveSections, saveSpecialties, sendMail, sha, ACT, applyPenalty, blocked, cleanSearch, hx, likeEsc, matchSections, msgMailAt, notifyMessageMail, stripAl, toksOf, hitOr429, can, helperOf, clientOf, ensureCommission, needsVat, commissionPctFor, COMMISSION_PCT, syncCashHold, helperHalaSecret, encSecret, secretsKey, safeLink, vacuumTo, backupTo, hashAsync, checkAsync};
 
 // تنظيف محاولات الدخول القديمة عند التشغيل (الجدول كان ينمو بلا حد)
 try{run('DELETE FROM login_attempts WHERE t<?',Date.now()-864e5)}catch{}
