@@ -552,8 +552,6 @@ body .mg-shell #mgBody .panel{max-width:100% !important}
 }
 
 [hidden]{display:none !important}
-#vatWrap{display:grid;gap:6px;margin:12px 0}
-#vatWrap:not([hidden]){display:grid}
 
 /* ==========================================================
    الصفحة الرئيسية: هيدر واحد فقط

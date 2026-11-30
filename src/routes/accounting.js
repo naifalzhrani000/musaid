@@ -2,7 +2,6 @@ import {route, all, get, err, can} from '../core.js';
 
 const monthOk=m=>/^\d{4}-\d{2}$/.test(m||'');
 const needMonth=c=>{const m=String(c.q?.month||'');if(!monthOk(m))throw err(400,'الشهر غير صالح (YYYY-MM)');return m};
-const vatRegistered=()=>{const r=get("SELECT value FROM settings WHERE key='platform_vat_registered'");return !!(r&&r.value==='1')};
 
 // قيود اليومية للشهر: عمولات مدفوعة (وارد) ومصروفات (صادر)
 const journal=m=>[
@@ -25,12 +24,7 @@ route('GET','/admin/accounting',c=>{
   const jIncome=rows.filter(r=>r.type==='وارد').reduce((a,r)=>a+Number(r.amount),0);
   const jExp=rows.filter(r=>r.type==='صادر').reduce((a,r)=>a+Number(r.amount),0);
   const reconciled=Math.abs(jIncome-s.income)<0.005&&Math.abs(jExp-s.expenses)<0.005;
-  const reg=vatRegistered();
-  const pvat=String(get("SELECT value FROM settings WHERE key='platform_vat_number'")?.value||'');
-  const outVat=0;
   return{month:m,income:s.income,expenses:s.expenses,profit:s.income-s.expenses,
-    vat:outVat,
-    vat_note:reg?'المنصة لا تصدر فواتير، فلا تُحتسب ضريبة مخرجات من مستنداتها':'المنصة غير مسجلة في ضريبة القيمة المضافة',
     payables:s.payables,
     entries:rows.length,reconciled};
 });

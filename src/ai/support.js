@@ -40,7 +40,7 @@ export const rules={
       const prevDisputes=who=>c.get("SELECT COUNT(*) n FROM agreements WHERE disputed_at IS NOT NULL AND id!=? AND (a_id=? OR b_id=?)",g.id,who,who).n;
       const hist=c.get("SELECT COUNT(*) n FROM agreements WHERE status='completed' AND (a_id=? OR b_id=?)",helper,helper).n;
       const rating=c.get('SELECT ROUND(AVG(stars),1) a,COUNT(*) n FROM ratings WHERE ratee_id=? AND hidden=0',helper);
-      const facts=[`المبلغ ${g.amount} ريال`,g.paid_at?`مدفوع عبر ${g.paid_via==='cash'?'الكاش':'بوابة الدفع'}`:'غير مدفوع بعد',g.completion_requested_at?`طلب المساعد تأكيد الإنجاز منذ ${daysSince(g.completion_requested_at)} يوم`:'لم يطلب المساعد تأكيد الإنجاز',
+      const facts=[`المبلغ ${g.amount} ريال`,g.paid_at?`مدفوع كاش`:'غير مدفوع بعد',g.completion_requested_at?`طلب المساعد تأكيد الإنجاز منذ ${daysSince(g.completion_requested_at)} يوم`:'لم يطلب المساعد تأكيد الإنجاز',
         `${msgs.n} رسالة بين الطرفين و${msgs.a} مرفق منذ الاتفاق`,`المساعد: ${hist} طلب مكتمل${rating.n?`، تقييم ${rating.a} من ${rating.n}`:''}`,`نزاعات سابقة: العميل ${prevDisputes(client)}، المساعد ${prevDisputes(helper)}`];
       const hint=!g.completion_requested_at?'اتجاه مبدئي: الإنجاز لم يُطلب قبل الاعتراض، فيميل الميزان إلى «لم يثبت الإنجاز» ما لم يظهر دليل آخر.':msgs.a>0?'اتجاه مبدئي: توجد مرفقات بعد الاتفاق، راجعها كأدلة قبل الحسم.':'لا يوجد اتجاه مبدئي: الأدلة غير كافية، اطلب من الطرفين إثباتات.';
       c.raise({kind:'dispute_brief',severity:'medium',subject_type:'agreement',subject_id:g.id,title:`ملخص نزاع الطلب #${g.id}`,reason:hint+' القرار النهائي لمسؤولَين اثنين وفق سياسة النزاعات.',evidence:{facts,disputed_at:g.disputed_at},dedupe:'dispbrief:'+g.id+':'+g.disputed_at});
@@ -63,10 +63,8 @@ export const rules={
     }}},
 
   doc_format:{title:'فحص صيغة المستندات والأرقام',interval:360,params:{},run(c){
-    const bad=(kind,v)=>{v=String(v||'').replace(/\s/g,'');return kind==='vat'?!/^3\d{13}3$/.test(v):kind==='cr'?!/^\d{10}$/.test(v):false};
-    for(const d of c.all("SELECT user_id,kind,number FROM helper_docs WHERE kind IN ('vat','cr') LIMIT 1000"))if(bad(d.kind,d.number))
-      c.raise({kind:'doc_format',severity:'low',subject_type:'user',subject_id:d.user_id,title:d.kind==='vat'?'صيغة الرقم الضريبي غير مطابقة':'صيغة السجل التجاري غير مطابقة',reason:d.kind==='vat'?'الرقم الضريبي السعودي 15 رقمًا يبدأ بـ3 وينتهي بـ3.':'السجل التجاري 10 أرقام.',evidence:{user_id:d.user_id,kind:d.kind},dedupe:'doc:'+d.user_id+':'+d.kind+':'+h12(d.number)});
-    for(const u of c.all("SELECT id,vat_number FROM users WHERE vat_status='registered' AND vat_number IS NOT NULL AND vat_number!='' LIMIT 1000"))if(bad('vat',u.vat_number))
-      c.raise({kind:'doc_format',severity:'low',subject_type:'user',subject_id:u.id,title:'صيغة الرقم الضريبي المُدخل غير مطابقة',reason:'الرقم الضريبي السعودي 15 رقمًا يبدأ بـ3 وينتهي بـ3.',evidence:{user_id:u.id},dedupe:'vatnum:'+u.id+':'+h12(u.vat_number)});
+    const bad=(kind,v)=>{v=String(v||'').replace(/\s/g,'');return kind==='cr'?!/^\d{10}$/.test(v):false};
+    for(const d of c.all("SELECT user_id,kind,number FROM helper_docs WHERE kind IN ('cr') LIMIT 1000"))if(bad(d.kind,d.number))
+      c.raise({kind:'doc_format',severity:'low',subject_type:'user',subject_id:d.user_id,title:'صيغة السجل التجاري غير مطابقة',reason:'السجل التجاري 10 أرقام.',evidence:{user_id:d.user_id,kind:d.kind},dedupe:'doc:'+d.user_id+':'+d.kind+':'+h12(d.number)});
   }}
 };
