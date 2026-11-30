@@ -44,6 +44,7 @@ export async function sendWebPush(sub, plaintext, cfg) {
   if (!/^https:\/\//.test(sub.endpoint)) throw new Error('endpoint غير آمن');
   return fetch(sub.endpoint, {
     method: 'POST',
+    signal: AbortSignal.timeout(+process.env.EXT_TIMEOUT_MS || 8000),
     headers: {
       Authorization: vapidHeader(sub.endpoint, cfg),
       'Content-Encoding': 'aes128gcm',

@@ -2,7 +2,7 @@
 import {test,before,after} from 'node:test';import assert from 'node:assert/strict';import {spawn} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';import {readFileSync,readdirSync} from 'node:fs';import {join} from 'node:path';import {tmpdir} from 'node:os';
 const PORT=3980,B='http://localhost:'+PORT;let DBF,srv;
-before(async()=>{DBF=join(tmpdir(),'ai'+Date.now()+'.db');srv=spawn('node',['server.js'],{env:{...process.env,AI_SCHEDULER:'0',SECRETS_KEY:Buffer.alloc(32,7).toString('base64'),RESEND_API_KEY:'',REGISTER_PER_HOUR:'1000',PORT,DB_FILE:DBF,ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'x'},stdio:'ignore'});await new Promise(r=>setTimeout(r,1500))});
+before(async()=>{DBF=join(tmpdir(),'ai'+Date.now()+'.db');srv=spawn('node',['server.js'],{env:{...process.env,AI_SCHEDULER:'0',RESEND_API_KEY:'',REGISTER_PER_HOUR:'1000',PORT,DB_FILE:DBF,ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'x'},stdio:'ignore'});await new Promise(r=>setTimeout(r,1500))});
 after(()=>srv.kill());
 const cl=()=>{let ck='';return async(p,m='GET',b)=>{const r=await fetch(B+'/api'+p,{method:m,headers:{'content-type':'application/json',cookie:ck},body:b?JSON.stringify(b):undefined});ck=r.headers.get('set-cookie')?.split(';')[0]||ck;return{s:r.status,j:await r.json().catch(()=>({}))}}};
 let ph=0;const phone=()=>'05'+String(60000000+(++ph));
@@ -170,6 +170,6 @@ test('حدود ثابتة في الكود: لا أداة مالية ولا كت�
   const k=readFileSync(join(dir,'kernel.js'),'utf8'),tools=[...k.matchAll(/^  (\w+):\{title:/gm)].map(m=>m[1]);
   assert.deepEqual(tools.sort(),['flag_user','hide_rating','send_notice','suspend_user']);
   for(const f of files){const s=readFileSync(join(dir,f),'utf8');
-    assert.ok(!/(INSERT\s+(OR\s+\w+\s+)?INTO|UPDATE|DELETE\s+FROM)\s+(agreements|agreement_commissions|platform_invoices|points_ledger|expenses|helper_hala|helper_extra)\b/i.test(s),f+': كتابة على جدول مالي');
+    assert.ok(!/(INSERT\s+(OR\s+\w+\s+)?INTO|UPDATE|DELETE\s+FROM)\s+(agreements|agreement_commissions|platform_invoices|points_ledger|expenses|helper_extra)\b/i.test(s),f+': كتابة على جدول مالي');
     assert.ok(!/\bfetch\(|https?:\/\/api\./.test(s),f+': اتصال خارجي غير مسموح');}
 });
