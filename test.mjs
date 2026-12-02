@@ -922,6 +922,15 @@ const pl=(await h('/helper/platform-invoices')).j;const pi={s:200,j:pl.find(x=>x
 assert.ok((await h('/helper/platform-invoices')).j.some(x=>x.number===pi.j.number),'المساعد يرى الفاتورة');
 assert.equal((await adm(`/admin/platform-invoices/${pi.j.id}/mark-paid`,'POST',{note:'تحويل'})).s,200);
 assert.equal((await adm(`/admin/platform-invoices/${pi.j.id}/mark-paid`,'POST',{})).s,400,'لا تُسدَّد مرتين');
+// ضريبة 15% على فاتورة العمولة: لا تُضاف قبل حد 375000، وتُضاف تلقائيًا بعده
+assert.equal(pi.j.vat_amount,0,'لا ضريبة قبل بلوغ حد التسجيل');
+const SETV=v=>adm('/admin/settings','POST',{bank_name:'بنك',account_name:'مؤسسة',iban:'SA0380000000608010167519',vat_threshold:v});
+assert.equal((await SETV(-5)).s,400,'حد ضريبة سالب مرفوض');
+assert.equal((await SETV(0)).s,200);
+await openTask();const r4=await h(`/direct/${oid}/payment-link`,'POST',{description:'طلب كاش بضريبة',amount:200});
+assert.equal((await o(`/agreements/${r4.j.id}/choose-cash`,'POST')).s,200);assert.equal((await h(`/agreements/${r4.j.id}/cash-received`,'POST')).s,200);
+const vi=(await h('/helper/platform-invoices')).j[0];assert.ok(vi.vat_amount>0,'تُضاف الضريبة بعد بلوغ الحد');assert.equal(vi.vat_amount,Math.round(vi.amount*15)/100,'الضريبة 15% من العمولة فقط');assert.equal(vi.total,Math.round((vi.amount+vi.vat_amount)*100)/100,'الإجمالي = العمولة + الضريبة');
+assert.equal((await SETV(375000)).s,200);
 });
 
 test('المهمة: العميل يبدأ، والمساعد يقبل، ورابط الدفع المسدد ينهيها بنجاح',async()=>{
