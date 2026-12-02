@@ -199,15 +199,20 @@ assert.match(r.j.error,/تعذّر إرسال البريد/);
 });
 
 test('النسخ الاحتياطي التلقائي: ينشئ نسخًا ويحذف القديم',async()=>{
-const dir='/tmp/bk'+Date.now();const dbf='/tmp/bkdb'+Date.now()+'.db';
+const dir=join(tmpdir(),'bk'+Date.now());const dbf=join(tmpdir(),'bkdb'+Date.now()+'.db');
 const srv3=spawn('node',['server.js'],{env:{...process.env,RESEND_API_KEY:'',PORT:3995,DB_FILE:dbf,BACKUP_DIR:dir,BACKUP_EVERY_SECONDS:'60',BACKUP_KEEP:'2',ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'test-token'},stdio:'ignore'});
 try{
 await new Promise(r=>setTimeout(r,1000));
 const names=()=>existsSync(dir)?readdirSync(dir).filter(x=>/^backup-.*\.db$/.test(x)):[];
 const deadline=Date.now()+25000;while(names().length<1&&Date.now()<deadline)await new Promise(r=>setTimeout(r,300));
 assert.equal(names().length,1);
-assert.equal(statSync(join(dir,names()[0])).mode&0o777,0o600);
-const ok=names()[0];const db=new DatabaseSync(join(dir,ok));assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE name='users'").get());db.close();
+if(process.platform!=='win32')assert.equal(statSync(join(dir,names()[0])).mode&0o777,0o600);
+const ok=names()[0];let hasUsers=false;const verifyDeadline=Date.now()+5000;
+while(!hasUsers&&Date.now()<verifyDeadline){
+ try{const db=new DatabaseSync(join(dir,ok));hasUsers=Boolean(db.prepare("SELECT name FROM sqlite_master WHERE name='users'").get());db.close()}catch{}
+ if(!hasUsers)await new Promise(r=>setTimeout(r,100));
+}
+assert.ok(hasUsers,'نسخة قاعدة البيانات المكتملة تحتوي جدول users');
 }finally{srv3.kill()}
 });
 
@@ -312,7 +317,7 @@ assert.ok(!(await c2('/me')).j.user,'الجلسة الأخرى يجب أن تن�
 assert.equal((await c1('/me')).j.user.email,'se2@t.sa','الجلسة الحالية تبقى');
 });
 test('حد التسجيل: يُرفض بعد تجاوز العدد المسموح',async()=>{
-const srv=spawn('node',['server.js'],{env:{...process.env,RESEND_API_KEY:'',REGISTER_PER_HOUR:'2',PORT:3994,DB_FILE:'/tmp/rl'+Date.now()+'.db',ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'x'},stdio:'ignore'});
+const srv=spawn('node',['server.js'],{env:{...process.env,RESEND_API_KEY:'',REGISTER_PER_HOUR:'2',PORT:3994,DB_FILE:join(tmpdir(),'rl'+Date.now()+'.db'),ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'x'},stdio:'ignore'});
 try{await new Promise(r=>setTimeout(r,1200));
 const post=(email)=>fetch('http://localhost:3994/api/register',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'حد تسجيل',email,password:'12345678',terms:1,age:1,phone:ph()})});
 assert.equal((await post('rl1@t.sa')).status,200);assert.equal((await post('rl2@t.sa')).status,200);
