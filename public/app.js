@@ -707,7 +707,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.c
 
 
 
-async function platformDuesPage(){const l=await api('/helper/platform-invoices');app.innerHTML=`<h2>مستحقات المنصة</h2><div class=panel>${l.length?l.map(x=>`<div class=row><span>${esc(x.number)}<br><small>${esc(x.issued_at||'')}</small></span><b>${Number(x.amount).toLocaleString('en-US')} ريال</b><small>${x.status==='paid'?'مسددة':'غير مسددة'}</small></div>`).join(''):'<div class=empty>لا توجد فواتير مستحقات.</div>'}</div>`}
+async function platformDuesPage(){const l=await api('/helper/platform-invoices');app.innerHTML=`<h2>مستحقات المنصة</h2><div class=panel>${l.length?l.map(x=>`<div class=row><span>${esc(x.number)}<br><small>${esc(x.issued_at||'')}</small></span><b>${Number(x.total||x.amount).toLocaleString('en-US')} ريال${x.vat_amount>0?`<br><small>العمولة ${Number(x.amount).toLocaleString('en-US')} + ضريبة 15%: ${Number(x.vat_amount).toLocaleString('en-US')}</small>`:''}</b><small>${x.status==='paid'?'مسددة':'غير مسددة'}</small></div>`).join(''):'<div class=empty>لا توجد فواتير مستحقات.</div>'}</div>`}
 
 let pendingRate=null,tkSig='';
 window.addEventListener('hashchange',()=>{if(!/^#\/direct\//.test(location.hash)){const m=document.getElementById('tkm');if(m)m.remove();tkSig=''}});
