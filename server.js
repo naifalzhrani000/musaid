@@ -25,7 +25,6 @@ import './src/routes/accounting.js';
 import './src/routes/shop.js';
 import './src/routes/discounts.js';
 import './src/routes/admin.js';
-import './src/routes/control.js';
 import './src/routes/ai.js';
 import {startScheduler as startAi} from './src/ai/center.js';
 // ---- عنوان العميل: لا يُقرأ من الرأس إلا خلف وكيل موثوق (TRUST_PROXY=1) ----

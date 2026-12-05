@@ -1,7 +1,7 @@
 // ---- تطبيق ويب قابل للتثبيت: تخزين الواجهة الثابتة فقط (لا يُخزَّن أي شيء من /api) ----
-const CACHE = 'musaed-shell-v75';
+const CACHE = 'musaed-shell-v69';
 const SHELL = ['/', '/app.css', '/app.js', '/i18n-en.js', '/qr.js', '/splash.js','/logo.png', '/hand.png', '/icon-192.png'];
-const OFFLINE_HTML = '<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>المساعد</title><body style="font-family:Tahoma,sans-serif;background:#fbfaff;color:#5331b6;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center;padding:24px"><div><h1 style="margin:0 0 8px">لا يوجد اتصال بالإنترنت</h1><p style="color:#625a76">تأكد من اتصالك ثم أعد المحاولة.</p><button onclick="location.reload()" style="font:inherit;background:#5331b6;color:#fff;border:0;border-radius:12px;padding:12px 24px;min-height:44px">إعادة المحاولة</button></div></body></html>';
+const OFFLINE_HTML = '<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>مُصلح</title><body style="font-family:Tahoma,sans-serif;background:#fbfaff;color:#5331b6;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center;padding:24px"><div><h1 style="margin:0 0 8px">لا يوجد اتصال بالإنترنت</h1><p style="color:#625a76">تأكد من اتصالك ثم أعد المحاولة.</p><button onclick="location.reload()" style="font:inherit;background:#5331b6;color:#fff;border:0;border-radius:12px;padding:12px 24px;min-height:44px">إعادة المحاولة</button></div></body></html>';
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(SHELL.map((u) => c.add(u)))).then(() => self.skipWaiting()));
@@ -28,7 +28,7 @@ self.addEventListener('push', (e) => {
   try { d = e.data ? e.data.json() : {}; } catch {}
   const n = Number(d.count) || 0;
   const badge = (self.navigator && self.navigator.setAppBadge) ? (n > 0 ? self.navigator.setAppBadge(n) : self.navigator.clearAppBadge()) : null;
-  e.waitUntil(Promise.resolve(badge).catch(() => {}).then(() => self.registration.showNotification(String(d.title || 'المساعد'), {
+  e.waitUntil(Promise.resolve(badge).catch(() => {}).then(() => self.registration.showNotification(String(d.title || 'مُصلح'), {
     body: String(d.body || ''),
     icon: '/icon-192.png',
     badge: '/icon-192.png',
