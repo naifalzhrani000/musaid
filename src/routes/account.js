@@ -11,7 +11,7 @@ const normPhoneInput=v=>String(v||'').replace(/[٠-٩]/g,d=>String(d.charCodeAt(
 const checkPhone=v=>{const p=normPhoneInput(v);if(!/^\d+$/.test(p))throw err(400,'رقم الجوال يجب أن يحتوي على أرقام فقط');if(p.length!==10)throw err(400,'رقم الجوال يجب أن يكون 10 أرقام بالضبط');if(!p.startsWith('05'))throw err(400,'رقم الجوال يجب أن يبدأ بـ 05');return p};
 route('POST','/register',async c=>{hitOr429('reg|'+c.ip,+(process.env.REGISTER_PER_HOUR)||20);const b=c.b,name=str(b.name,2,60,'الاسم'),email=str(b.email,5,120,'البريد').toLowerCase(),city=str(b.city||'',0,60,'المدينة');
 if(!/^\S+@\S+\.\S+$/.test(email))throw err(400,'البريد غير صالح');str(b.password,8,100,'كلمة المرور');if(!/^[^\s@<>\"'`]+@[^\s@<>\"'`]+\.[^\s@<>\"'`]+$/.test(email))throw err(400,'البريد الإلكتروني غير صالح');if(!b.terms)throw err(400,'يجب قبول الشروط وسياسة الخصوصية');if(!b.age)throw err(400,'التسجيل متاح لمن عمره 18 سنة فأكثر');
-const acct=b.account_type==='helper'?'helper':'client',spec=b.skill_ids!==undefined?resolveSkills(b.skill_ids):null,secIds=spec?spec.catIds:cleanSections(b.category_ids);if(acct==='helper'&&!secIds.length)throw err(400,'اختر قسمًا واحدًا على الأقل لتقديم الخدمات');if(acct==='client'&&secIds.length)throw err(400,'الأقسام للمساعدين فقط');const hty=['establishment','company'].includes(b.helper_type)?b.helper_type:null;if(acct==='helper'&&!hty)throw err(400,'التسجيل كمساعد متاح للمؤسسات والشركات فقط');const phone=checkPhone(b.phone);if(get('SELECT 1 x FROM users WHERE phone=?',phone))throw err(409,'رقم الجوال مسجّل مسبقًا');const passHash=await hashAsync(String(b.password));let id;try{id=Number(run('INSERT INTO users(name,email,pass,city,role,account_type,email_verified) VALUES(?,?,?,?,?,?,?)',name,email,passHash,city,'user',acct,VERIFY_REQUIRED?0:1).lastInsertRowid)}catch{throw err(409,'البريد مسجّل مسبقًا')}
+const acct=b.account_type==='helper'?'helper':'client',spec=b.skill_ids!==undefined?resolveSkills(b.skill_ids):null,secIds=spec?spec.catIds:cleanSections(b.category_ids);if(acct==='helper'&&!secIds.length)throw err(400,'اختر قسمًا واحدًا على الأقل لتقديم الخدمات');if(acct==='client'&&secIds.length)throw err(400,'الأقسام للمساعدين فقط');const hty=['establishment','company'].includes(b.helper_type)?b.helper_type:null;if(acct==='helper'&&!hty)throw err(400,'التسجيل كمساعد متاح للمؤسسات والشركات فقط');const phone=checkPhone(b.phone);if(get('SELECT 1 x FROM users WHERE phone=?',phone))throw err(409,'رقم الجوال مسجّل مسبقًا');const passHash=await hashAsync(String(b.password));let id;try{id=Number(run('INSERT INTO users(name,email,pass,city,role,account_type,email_verified,marketing_opt_in,marketing_opt_in_at) VALUES(?,?,?,?,?,?,?,?,?)',name,email,passHash,city,'user',acct,VERIFY_REQUIRED?0:1,b.marketing?1:0,b.marketing?new Date().toISOString():null).lastInsertRowid)}catch{throw err(409,'البريد مسجّل مسبقًا')}
 if(acct==='helper'){run('UPDATE users SET helper_type=? WHERE id=?',hty,id)}
 // نسبة العميل إلى المحل الذي مسح بطاقته QR: المحل يجب أن يكون مساعدًا مفعّلًا، ولا يمنع رمز غير صالح التسجيل
 const shopRow=/^\d{1,9}$/.test(String(b.ref||''))?get("SELECT id FROM users WHERE id=? AND account_type='helper' AND active=1",Number(b.ref)):null;
@@ -38,7 +38,7 @@ route('GET','/pledge',c=>{const u=need(c),s=SET();return{ready:!!(s.org_name&&s.
 route('POST','/pledge',c=>{const u=need(c),s=SET();if(!(s.org_name&&s.org_cr&&s.dispute_clause))throw err(400,'التعهد غير مفعّل بعد، تواصل مع الإدارة');if(!c.b.accept)throw err(400,'يجب تحديد الموافقة');
 if(get('SELECT 1 x FROM pledges WHERE user_id=? AND version=?',u.id,PV))return{ok:1};
 const name=str(c.b.name,2,60,'الاسم');
-const text=`تعهد والتزام بسداد عمولة المنصة\n\nالمتعهِّد: ${name}.\nلصالح: ${s.org_name}، سجل تجاري رقم ${s.org_cr}، مالكة منصة «المساعد».\n\n﴿وَأَوْفُوا بِالْعَهْدِ إِنَّ الْعَهْدَ كَانَ مَسْئُولًا﴾\n\n${pledgeBody(s)}`;
+const text=`تعهد والتزام بسداد عمولة المنصة\n\nالمتعهِّد: ${name}.\nلصالح: ${s.org_name}، سجل تجاري رقم ${s.org_cr}، مالكة منصة «مُصلح».\n\n﴿وَأَوْفُوا بِالْعَهْدِ إِنَّ الْعَهْدَ كَانَ مَسْئُولًا﴾\n\n${pledgeBody(s)}`;
 tx(()=>{run('UPDATE users SET name=? WHERE id=?',name,u.id);run('INSERT INTO pledges(user_id,version,ip,ua,text) VALUES(?,?,?,?,?)',u.id,PV,`${c.ip}`,String(c.ua||'').slice(0,200),text)});return{ok:1}});
 route('POST','/me/account-type',c=>tx(()=>{const u=need(c),t=c.b.type;if(!['client','helper'].includes(t))throw err(400,'نوع غير صالح');
 if(t==='helper'){const ht=['establishment','company'].includes(c.b.helper_type)?c.b.helper_type:null;if(!ht)throw err(400,'التسجيل كمساعد متاح للمؤسسات والشركات فقط');run('UPDATE users SET helper_type=? WHERE id=?',ht,u.id);if(c.b.skill_ids!==undefined){const sp=resolveSkills(c.b.skill_ids);if(!sp.skillIds.length)throw err(400,'اختر تخصصًا واحدًا على الأقل');run("UPDATE users SET account_type='helper' WHERE id=?",u.id);saveSpecialties(u.id,sp.skillIds,sp.catIds);return{ok:1}}const ids=cleanSections(c.b.category_ids);if(!ids.length)throw err(400,'اختر قسمًا واحدًا على الأقل لتقديم الخدمات');run("UPDATE users SET account_type='helper' WHERE id=?",u.id);saveSections(u.id,ids);return{ok:1}}
@@ -53,11 +53,11 @@ route('GET','/me/sections',c=>{const u=need(c);return all('SELECT category_id FR
 route('POST','/me/sections',c=>tx(()=>{const u=need(c);if(u.account_type!=='helper')throw err(403,'الأقسام للمساعدين فقط');if(c.b.skill_ids!==undefined){const sp=resolveSkills(c.b.skill_ids);if(!sp.skillIds.length)throw err(400,'اختر تخصصًا واحدًا على الأقل');saveSpecialties(u.id,sp.skillIds,sp.catIds);return{ok:1}}const ids=cleanSections(c.b.category_ids);if(!ids.length)throw err(400,'اختر قسمًا واحدًا على الأقل');saveSections(u.id,ids);return{ok:1}}));
 route('POST','/me/bio',c=>{const u=need(c);run('UPDATE users SET bio=? WHERE id=?',str(c.b.bio||'',0,500,'النبذة')||null,u.id);return{ok:1}});
 const saveExtra=(uid,kind,number,att)=>run("INSERT INTO helper_extra(user_id,kind,number,attachment_id,updated_at) VALUES(?,?,?,?,datetime('now')) ON CONFLICT(user_id,kind) DO UPDATE SET number=excluded.number,attachment_id=excluded.attachment_id,updated_at=excluded.updated_at",uid,kind,number,att);
-route('POST','/me/extra',c=>tx(()=>{const u=need(c);const h=get('SELECT account_type FROM users WHERE id=?',u.id);if(h?.account_type!=='helper')throw err(403,'الأوراق الرسمية للمساعدين فقط');const kind=c.b.kind;if(!['iban','logo','org'].includes(kind))throw err(400,'نوع ورقة غير صالح');const prev=get('SELECT attachment_id FROM helper_extra WHERE user_id=? AND kind=?',u.id,kind);const att=c.b.attachment_id?ownImage(u,c.b.attachment_id):(prev?prev.attachment_id:null);
+route('POST','/me/extra',c=>tx(()=>{const u=need(c);const h=get('SELECT account_type FROM users WHERE id=?',u.id);if(h?.account_type!=='helper')throw err(403,'الأوراق الرسمية للمساعدين فقط');const kind=c.b.kind;if(!['logo','org'].includes(kind))throw err(400,'نوع ورقة غير صالح');const prev=get('SELECT attachment_id FROM helper_extra WHERE user_id=? AND kind=?',u.id,kind);const att=c.b.attachment_id?ownImage(u,c.b.attachment_id):(prev?prev.attachment_id:null);
 if(kind==='org'){const name=str(c.b.number,2,120,'اسم المؤسسة أو الشركة');saveExtra(u.id,kind,name,null);return{ok:1}}
-if(!att)throw err(400,kind==='iban'?'أرفق صورة شهادة الآيبان':'أرفق شعار المساعد');
+if(!att)throw err(400,'أرفق شعار المساعد');
 if(kind==='logo'){saveExtra(u.id,kind,null,att);return{ok:1}}
-const ib=String(c.b.number||'').replace(/\s/g,'').toUpperCase();if(!/^SA\d{22}$/.test(ib))throw err(400,'رقم الآيبان غير صالح (SA متبوعة بـ 22 رقمًا)');saveExtra(u.id,kind,ib,att);return{ok:1}}));
+}));
 // العرض المميز للمساعد: 3 صور ومقطع فيديو واحد. يُخزَّن في الإعدادات، وتُوسَّع الحصص لاحقًا من هنا فقط.
 const SHOW_LIMIT={photo:3};
 const showKey=uid=>'showcase:'+uid;
@@ -84,7 +84,7 @@ route('POST','/forgot',async c=>{const email=String(c.b.email||'').trim().toLowe
 try{hitOr429('fgip|'+(c.ip||'x'),10)}catch{throw err(429,'محاولات كثيرة، حاول بعد قليل')}
 let allowed=false;if(u){try{hitOr429('fg|'+u.id,3);allowed=true}catch{}}
 if(allowed){const code=String(crypto.randomInt(0,10000)).padStart(4,'0');run("INSERT OR REPLACE INTO reset_codes(user_id,code_hash,expires_at,attempts,created_at) VALUES(?,?,datetime('now','+10 minutes'),0,datetime('now'))",u.id,macOf(code+':'+u.id));
-sendMail(u.email,'رمز استعادة كلمة المرور - المساعد',`<div dir="rtl"><p>أهلًا ${hx(u.name)}،</p><p>رمز استعادة كلمة المرور:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>الرمز صالح لمدة 10 دقائق، ويُستخدم مرة واحدة. إذا لم تطلب ذلك فتجاهل هذه الرسالة.</p></div>`).catch(()=>{})}
+sendMail(u.email,'رمز استعادة كلمة المرور - مُصلح',`<div dir="rtl"><p>أهلًا ${hx(u.name)}،</p><p>رمز استعادة كلمة المرور:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>الرمز صالح لمدة 10 دقائق، ويُستخدم مرة واحدة. إذا لم تطلب ذلك فتجاهل هذه الرسالة.</p></div>`).catch(()=>{})}
 return{ok:1}});
 route('POST','/reset-code',c=>{const email=String(c.b.email||'').trim().toLowerCase(),code=String(c.b.code||'').trim();const bad=()=>{throw err(400,'الرمز غير صحيح أو منتهي، اطلب رمزًا جديدًا')};
 const u=email?get('SELECT id FROM users WHERE email=? AND active=1',email):null;if(!u)bad();
@@ -92,6 +92,7 @@ const r=get('SELECT code_hash,attempts,datetime(expires_at)>datetime(\'now\') AS
 if(r.code_hash!==macOf(code+':'+u.id)){run('UPDATE reset_codes SET attempts=attempts+1 WHERE user_id=?',u.id);bad()}
 run('DELETE FROM reset_codes WHERE user_id=?',u.id);const tok=crypto.randomBytes(32).toString('hex');run("INSERT INTO password_resets(user_id,token_hash,expires_at) VALUES(?,?,datetime('now','+15 minutes'))",u.id,sha(tok));return{token:tok}});
 route('POST','/verify-email',c=>tx(()=>{const tok=String(c.b.token||'');if(!/^[0-9a-f]{64}$/.test(tok))throw err(400,'الرابط غير صالح أو منتهي');const r=get("SELECT user_id FROM verify_tokens WHERE token_hash=? AND used=0 AND expires_at>datetime('now')",sha(tok));if(!r)throw err(400,'الرابط غير صالح أو منتهي');run('UPDATE users SET email_verified=1 WHERE id=?',r.user_id);run('UPDATE verify_tokens SET used=1 WHERE user_id=?',r.user_id);return{ok:1}}));
+route('POST','/me/marketing',c=>{const u=need(c);const on=!!c.b.enabled;run('UPDATE users SET marketing_opt_in=?,marketing_opt_in_at=? WHERE id=?',on?1:0,on?new Date().toISOString():null,u.id);return{ok:1,marketing:on}});
 route('POST','/me/notify',c=>{const u=need(c);run('UPDATE users SET notify_email=? WHERE id=?',c.b.enabled?1:0,u.id);return{ok:1}});
 route('POST','/me/email',async c=>{const u=need(c),email=String(c.b.email||'').trim().toLowerCase();
 if(!check(String(c.b.password||''),get('SELECT pass FROM users WHERE id=?',u.id).pass))throw err(401,'كلمة المرور غير صحيحة');
@@ -99,7 +100,7 @@ if(!/^[^\s@<>\"'`]+@[^\s@<>\"'`]+\.[^\s@<>\"'`]+$/.test(email))throw err(400,'ا
 if(email===u.email)return{ok:1};
 if(get('SELECT 1 x FROM users WHERE email=? AND id!=?',email,u.id))throw err(409,'البريد مسجّل مسبقًا');
 tx(()=>{run('UPDATE users SET email=?,email_verified=? WHERE id=?',email,VERIFY_REQUIRED?0:1,u.id);run('DELETE FROM sessions WHERE user_id=? AND token!=?',u.id,sha(c.tok||''));run('UPDATE verify_tokens SET used=1 WHERE user_id=?',u.id)});
-const oldEmail=u.email;sendMail(oldEmail,'تم تغيير بريد حسابك - المساعد','<div dir="rtl"><p>تم تغيير البريد الإلكتروني لحسابك في المساعد.</p><p>إذا لم تكن أنت من قام بذلك، تواصل مع الدعم فورًا.</p></div>').catch(()=>{});
+const oldEmail=u.email;sendMail(oldEmail,'تم تغيير بريد حسابك - مُصلح','<div dir="rtl"><p>تم تغيير البريد الإلكتروني لحسابك في مُصلح.</p><p>إذا لم تكن أنت من قام بذلك، تواصل مع الدعم فورًا.</p></div>').catch(()=>{});
 const mailed=VERIFY_REQUIRED?await issueVerify(u.id,email):true;return{ok:1,mailed}});
 route('POST','/me/resend-verification',async c=>{const u=need(c);if(u.email_verified)return{ok:1};try{hitOr429('vr|'+u.id,3)}catch{throw err(429,'طلبت الرمز كثيرًا، جرّب لاحقًا')}if(!await issueVerify(u.id,u.email))throw err(503,'تعذّر إرسال البريد الآن، حاول بعد قليل');return{ok:1}});
 route('POST','/reset',c=>tx(()=>{const tok=String(c.b.token||''),pw=str(c.b.password,8,100,'كلمة المرور');if(!/^[0-9a-f]{64}$/.test(tok))throw err(400,'الرابط غير صالح أو منتهي');
@@ -120,7 +121,7 @@ const name=str(c.b.name,2,60,'الاسم'),email=str(c.b.email,5,120,'البري
 if(!/^[^\s@<>"'`]+@[^\s@<>"'`]+\.[^\s@<>"'`]+$/.test(email))throw err(400,'البريد الإلكتروني غير صالح');
 run('INSERT INTO contact_messages(name,email,body) VALUES(?,?,?)',name,email,body);
 for(const a of all("SELECT id FROM users WHERE role='admin' AND active=1"))notify(a.id,`رسالة جديدة في «تواصل معنا» من ${name}`,'#/manage/contact',{mail:false});
-const s=SET();if(s.support_email)sendMail(s.support_email,'رسالة جديدة من نموذج التواصل - المساعد',`<div dir="rtl"><p>من: ${hx(name)} (${hx(email)})</p><p>${hx(body)}</p></div>`).catch(()=>{});
+const s=SET();if(s.support_email)sendMail(s.support_email,'رسالة جديدة من نموذج التواصل - مُصلح',`<div dir="rtl"><p>من: ${hx(name)} (${hx(email)})</p><p>${hx(body)}</p></div>`).catch(()=>{});
 return{ok:1}});
 
 route('POST','/me/helper-type-request',c=>{const u=need(c);if(u.account_type!=='helper')throw err(400,'للمساعدين فقط');const ht=c.b.helper_type;if(!['establishment','company'].includes(ht))throw err(400,'نوع غير صالح: المساعدون مؤسسات أو شركات فقط');if(ht===u.helper_type)throw err(400,'هذا هو نوعك الحالي');run('UPDATE users SET helper_type_request=? WHERE id=?',ht,u.id);return{ok:1,pending:ht}});

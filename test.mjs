@@ -199,20 +199,15 @@ assert.match(r.j.error,/تعذّر إرسال البريد/);
 });
 
 test('النسخ الاحتياطي التلقائي: ينشئ نسخًا ويحذف القديم',async()=>{
-const dir=join(tmpdir(),'bk'+Date.now());const dbf=join(tmpdir(),'bkdb'+Date.now()+'.db');
+const dir='/tmp/bk'+Date.now();const dbf='/tmp/bkdb'+Date.now()+'.db';
 const srv3=spawn('node',['server.js'],{env:{...process.env,RESEND_API_KEY:'',PORT:3995,DB_FILE:dbf,BACKUP_DIR:dir,BACKUP_EVERY_SECONDS:'60',BACKUP_KEEP:'2',ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'test-token'},stdio:'ignore'});
 try{
 await new Promise(r=>setTimeout(r,1000));
 const names=()=>existsSync(dir)?readdirSync(dir).filter(x=>/^backup-.*\.db$/.test(x)):[];
 const deadline=Date.now()+25000;while(names().length<1&&Date.now()<deadline)await new Promise(r=>setTimeout(r,300));
 assert.equal(names().length,1);
-if(process.platform!=='win32')assert.equal(statSync(join(dir,names()[0])).mode&0o777,0o600);
-const ok=names()[0];let hasUsers=false;const verifyDeadline=Date.now()+5000;
-while(!hasUsers&&Date.now()<verifyDeadline){
- try{const db=new DatabaseSync(join(dir,ok));hasUsers=Boolean(db.prepare("SELECT name FROM sqlite_master WHERE name='users'").get());db.close()}catch{}
- if(!hasUsers)await new Promise(r=>setTimeout(r,100));
-}
-assert.ok(hasUsers,'نسخة قاعدة البيانات المكتملة تحتوي جدول users');
+assert.equal(statSync(join(dir,names()[0])).mode&0o777,0o600);
+const ok=names()[0];const db=new DatabaseSync(join(dir,ok));assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE name='users'").get());db.close();
 }finally{srv3.kill()}
 });
 
@@ -317,7 +312,7 @@ assert.ok(!(await c2('/me')).j.user,'الجلسة الأخرى يجب أن تن�
 assert.equal((await c1('/me')).j.user.email,'se2@t.sa','الجلسة الحالية تبقى');
 });
 test('حد التسجيل: يُرفض بعد تجاوز العدد المسموح',async()=>{
-const srv=spawn('node',['server.js'],{env:{...process.env,RESEND_API_KEY:'',REGISTER_PER_HOUR:'2',PORT:3994,DB_FILE:join(tmpdir(),'rl'+Date.now()+'.db'),ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'x'},stdio:'ignore'});
+const srv=spawn('node',['server.js'],{env:{...process.env,RESEND_API_KEY:'',REGISTER_PER_HOUR:'2',PORT:3994,DB_FILE:'/tmp/rl'+Date.now()+'.db',ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'x'},stdio:'ignore'});
 try{await new Promise(r=>setTimeout(r,1200));
 const post=(email)=>fetch('http://localhost:3994/api/register',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'حد تسجيل',email,password:'12345678',terms:1,age:1,phone:ph()})});
 assert.equal((await post('rl1@t.sa')).status,200);assert.equal((await post('rl2@t.sa')).status,200);
@@ -728,7 +723,7 @@ assert.equal((await o(`/agreements/${aid}/cash-received`,'POST')).s,403,'الع�
 
 test('الإنتاج: صحة الخادم والمانيفست',async()=>{
 assert.equal((await fetch(B+'/healthz')).status,200);
-const m=await fetch(B+'/manifest.webmanifest');assert.equal(m.status,200);assert.equal((await m.json()).short_name,'المساعد');
+const m=await fetch(B+'/manifest.webmanifest');assert.equal(m.status,200);assert.equal((await m.json()).short_name,'مُصلح');
 assert.equal((await fetch(B+'/icon-192.png')).status,200);
 });
 
@@ -779,15 +774,13 @@ test('الأوراق الرسمية: الآيبان والشعار والمؤس�
 const cat=(await cl()('/skills')).j.categories.find(c=>c.name==='كهرباء').id;
 const h=cl();await h('/register','POST',{name:'مؤسسة الآيبان',email:'extra1@t.sa',password:'12345678',terms:1,age:1,phone:ph(),city:'الرياض',account_type:'helper',helper_type:'establishment',category_ids:[cat]});
 const img=(await h('/upload','POST',{data:'data:image/png;base64,'+PNGDOC})).j.id;
-assert.equal((await h('/me/extra','POST',{kind:'iban',number:'SA0380000000608010167519'})).s,400,'الآيبان يحتاج صورة');
-assert.equal((await h('/me/extra','POST',{kind:'iban',number:'SA12',attachment_id:img})).s,400,'الآيبان القصير مرفوض');
-assert.equal((await h('/me/extra','POST',{kind:'iban',number:'sa03 8000 0000 6080 1016 7519',attachment_id:img})).s,200,'الآيبان الصحيح يُقبل مع المسافات');
+assert.equal((await h('/me/extra','POST',{kind:'iban',number:'SA0380000000608010167519',attachment_id:img})).s,400,'الآيبان لم يعد مقبولًا من هذا المسار');
 assert.equal((await h('/me/extra','POST',{kind:'logo'})).s,400,'الشعار يحتاج صورة');
 assert.equal((await h('/me/extra','POST',{kind:'logo',attachment_id:img})).s,200,'الشعار يُقبل');
 assert.equal((await h('/me/extra','POST',{kind:'org',number:'x'})).s,400,'اسم المؤسسة القصير مرفوض');
 assert.equal((await h('/me/extra','POST',{kind:'org',number:'مؤسسة الرياض للخدمات'})).s,200,'اسم المؤسسة يُقبل بلا صورة');
 assert.equal((await h('/me/extra','POST',{kind:'cr',number:'1010123456',attachment_id:img})).s,400,'السجل لا يمر من هذا المسار');
-const me=(await h('/me')).j.user;assert.ok(!me.iban,'حُذف الآيبان من بيانات الحساب أيضًا');
+const me=(await h('/me')).j.user;assert.ok(!me.iban,'لا آيبان في بيانات الحساب');
 });
 
 test('إشعارات الدفع: فحص مفاتيح VAPID وتنظيفها وقراءة سبب رفض خدمة الدفع',async()=>{
@@ -927,15 +920,6 @@ const pl=(await h('/helper/platform-invoices')).j;const pi={s:200,j:pl.find(x=>x
 assert.ok((await h('/helper/platform-invoices')).j.some(x=>x.number===pi.j.number),'المساعد يرى الفاتورة');
 assert.equal((await adm(`/admin/platform-invoices/${pi.j.id}/mark-paid`,'POST',{note:'تحويل'})).s,200);
 assert.equal((await adm(`/admin/platform-invoices/${pi.j.id}/mark-paid`,'POST',{})).s,400,'لا تُسدَّد مرتين');
-// ضريبة 15% على فاتورة العمولة: لا تُضاف قبل حد 375000، وتُضاف تلقائيًا بعده
-assert.equal(pi.j.vat_amount,0,'لا ضريبة قبل بلوغ حد التسجيل');
-const SETV=v=>adm('/admin/settings','POST',{bank_name:'بنك',account_name:'مؤسسة',iban:'SA0380000000608010167519',vat_threshold:v});
-assert.equal((await SETV(-5)).s,400,'حد ضريبة سالب مرفوض');
-assert.equal((await SETV(0)).s,200);
-await openTask();const r4=await h(`/direct/${oid}/payment-link`,'POST',{description:'طلب كاش بضريبة',amount:200});
-assert.equal((await o(`/agreements/${r4.j.id}/choose-cash`,'POST')).s,200);assert.equal((await h(`/agreements/${r4.j.id}/cash-received`,'POST')).s,200);
-const vi=(await h('/helper/platform-invoices')).j[0];assert.ok(vi.vat_amount>0,'تُضاف الضريبة بعد بلوغ الحد');assert.equal(vi.vat_amount,Math.round(vi.amount*15)/100,'الضريبة 15% من العمولة فقط');assert.equal(vi.total,Math.round((vi.amount+vi.vat_amount)*100)/100,'الإجمالي = العمولة + الضريبة');
-assert.equal((await SETV(375000)).s,200);
 });
 
 test('المهمة: العميل يبدأ، والمساعد يقبل، ورابط الدفع المسدد ينهيها بنجاح',async()=>{
@@ -1284,153 +1268,4 @@ const d=new DatabaseSync(DBF);const names=new Set(d.prepare("SELECT name FROM sq
 for(const n of ['ix_tasks_client_id_helper_id_status','ix_notifications_user_id_read','ix_agreements_a_id_b_id','ix_direct_messages_to_id_from_id_created_at','ix_points_ledger_user_id_id'])assert.ok(names.has(n),'فهرس ناقص: '+n);
 const r=await fetch(B+'/',{headers:{'accept-encoding':'gzip'}});assert.equal(r.status,200);assert.equal(r.headers.get('content-encoding'),'gzip');const et=r.headers.get('etag');assert.ok(et);await r.arrayBuffer();
 const r2=await fetch(B+'/',{headers:{'if-none-match':et}});assert.equal(r2.status,304);
-});
-
-test('لوحة القيادة: مؤشرات وأهداف ومشكلات وسجلات للمدير فقط',async()=>{
-const adm=cl();await adm('/login','POST',{email:'admin@t.sa',password:'12345678'});
-const user=await reg('ctl1');
-for(const p of ['/admin/control/overview','/admin/control/goals','/admin/control/issues','/admin/control/registry','/admin/control/report'])assert.equal((await user(p)).s,403,p);
-assert.equal((await user('/admin/control/goals','POST',{title:'هدف',metric:'helpers_new',target:5,start_day:'2026-01-01',end_day:'2026-02-01'})).s,403);
-const ov=(await adm('/admin/control/overview?days=7')).j;
-assert.ok(Array.isArray(ov.kpis)&&ov.kpis.some(k=>k.key==='revenue')&&Array.isArray(ov.recs)&&ov.detected.length>0&&ov.snapshots>=1);
-const g={title:'إضافة مساعدين',metric:'helpers_new',target:10,start_day:'2026-01-01',end_day:'2026-12-31'};
-assert.equal((await adm('/admin/control/goals','POST',g)).s,200);
-assert.equal((await adm('/admin/control/goals','POST',{...g,metric:'x'})).s,400);
-assert.equal((await adm('/admin/control/goals','POST',{...g,target:0})).s,400);
-assert.equal((await adm('/admin/control/goals','POST',{...g,end_day:'2025-01-01'})).s,400);
-assert.equal((await adm('/admin/control/goals','POST',{...g,start_day:'2026-02-31'})).s,400);
-const gl=(await adm('/admin/control/goals')).j.goals;assert.ok(gl.length&&typeof gl[0].pct==='number'&&gl[0].status);
-const i1=await adm('/admin/control/issues','POST',{kind:'tech',title:'خلل في الصفحة',priority:'high',owner:'أحمد',due:'2026-01-01',source:'t:1'});
-assert.equal(i1.s,200);
-assert.equal((await adm('/admin/control/issues','POST',{kind:'tech',title:'مكرر',priority:'high',source:'t:1'})).s,400);
-assert.equal((await adm('/admin/control/issues','POST',{kind:'tech',title:'أولوية خاطئة',priority:'urgent'})).s,400);
-const il=(await adm('/admin/control/issues?status=open')).j.issues;assert.ok(il.some(i=>i.overdue));
-assert.equal((await adm(`/admin/control/issues/${i1.j.id}`,'POST',{status:'done'})).s,200);
-assert.equal((await adm('/admin/control/issues?status=open')).j.issues.some(i=>i.id===i1.j.id),false);
-assert.equal((await adm('/admin/control/registry','POST',{kind:'risk',title:'انقطاع الخادم',level:'high'})).s,200);
-assert.equal((await adm('/admin/control/registry','POST',{kind:'risk',title:'بلا درجة'})).s,400);
-assert.equal((await adm('/admin/control/registry','POST',{kind:'decision',title:'اعتماد العمولة',status:'bogus'})).s,400);
-assert.equal((await adm('/admin/control/registry','POST',{kind:'decision',title:'اعتماد العمولة',status:'approved',owner:'المدير'})).s,200);
-assert.equal((await adm('/admin/control/registry?kind=decision')).j.items.length,1);
-const rp=(await adm('/admin/control/report?days=7')).j;assert.ok(rp.goals&&rp.issues&&rp.decisions.length===1&&rp.risks.length===1);
-assert.ok((await adm('/admin/audit')).j.some(a=>a.action==='ctrl_issue'));
-});
-
-test('لوحة القيادة: الفريق وحمل الأقسام والتوصيات في المتابعة',async()=>{
-const adm=cl();await adm('/login','POST',{email:'admin@t.sa',password:'12345678'});
-const stf=await reg('ctl2');{const d=new DatabaseSync(DBF);d.prepare("UPDATE users SET role='staff',perms='support' WHERE email='ctl2@t.sa'").run();
-for(let i=0;i<200;i++)d.prepare("INSERT OR IGNORE INTO reports(reporter_id,type,target_id,reason,status) VALUES(?,?,?,?,'open')").run(1000+i,'user',2000+i,'سبب');d.close()}
-for(const p of ['/admin/control/team','/admin/control/top','/admin/control/overview'])assert.equal((await stf(p)).s,403,p);
-const t=(await adm('/admin/control/team?days=7')).j;
-assert.equal(t.areas.length,3);assert.ok(t.areas.some(x=>x.area==='accounting'));assert.ok(t.members.some(m=>m.role==='admin')&&t.members.some(m=>m.role==='staff'));
-const sup=t.areas.find(a=>a.area==='support');assert.ok(sup.staff>=1&&sup.backlog>=200&&sup.status==='needs');
-const top=(await adm('/admin/control/top')).j;assert.ok(Array.isArray(top.recs)&&top.recs.length<=3);
-const ov=(await adm('/admin/control/overview')).j;assert.ok(ov.recs.some(r=>r.id==='team:support'&&r.level==='high'));
-});
-
-test('لوحة القيادة: من حسم البلاغ ووقته، والعتبات، وإشعار تجاوز الموعد',async()=>{
-const adm=cl();await adm('/login','POST',{email:'admin@t.sa',password:'12345678'});
-const stf=await reg('ctl3');const usr=await reg('ctl4');
-{const d=new DatabaseSync(DBF);d.prepare("UPDATE users SET role='staff',perms='support' WHERE email='ctl3@t.sa'").run();d.close()}
-// الموظف والمستخدم العادي ممنوعان من كل مسارات اللوحة، قراءةً وكتابةً
-const reads=['overview','goals','issues','registry','report','team','top','thresholds'];
-for(const who of [stf,usr])for(const p of reads)assert.equal((await who('/admin/control/'+p)).s,403,'GET '+p);
-for(const who of [stf,usr]){
-  assert.equal((await who('/admin/control/thresholds','POST',{stale_days:5})).s,403);
-  assert.equal((await who('/admin/control/issues','POST',{kind:'tech',title:'محاولة',priority:'high'})).s,403);
-  assert.equal((await who('/admin/control/goals/1','POST',{active:0})).s,403);
-  assert.equal((await who('/admin/control/registry','POST',{kind:'decision',title:'محاولة'})).s,403);}
-// حسم بلاغ يسجّل الموظف والوقت
-const sid=(await stf('/me')).j.user.id,uid4=(await usr('/me')).j.user.id;
-{const d=new DatabaseSync(DBF);d.prepare("INSERT INTO reports(reporter_id,type,target_id,reason,status,created_at) VALUES(?,?,?,?,'open',datetime('now','-5 hours'))").run(uid4,'user',9002,'سبب');d.close()}
-const rid=(await adm('/admin/reports')).j.find(r=>r.reporter_id===uid4&&r.target_id===9002).id;
-assert.equal((await stf(`/admin/reports/${rid}/resolve`,'POST',{note:'تم النظر في البلاغ'})).s,200);
-{const d=new DatabaseSync(DBF);const r=d.prepare('SELECT resolved_by,resolved_at FROM reports WHERE id=?').get(rid);d.close();assert.equal(r.resolved_by,sid);assert.ok(r.resolved_at)}
-const t=(await adm('/admin/control/team?days=7')).j;const m=t.members.find(x=>x.id===sid);
-assert.equal(m.reports_resolved,1);assert.ok(m.avg_resolve_hours>=4.9&&m.avg_resolve_hours<=5.5,'متوسط الحسم نحو 5 ساعات: '+m.avg_resolve_hours);
-assert.ok(t.reports.resolved>=1&&t.thresholds.stale_days===3);
-// العتبات: تحقق وحفظ وأثر
-const th=(await adm('/admin/control/thresholds')).j;assert.deepEqual(th.values,th.defaults);
-for(const bad of [{stale_days:0},{stale_days:31},{stale_days:2.5},{stale_days:'x'},{signup_drop_pct:95},{watch_per_staff:20,needs_per_staff:10}])assert.equal((await adm('/admin/control/thresholds','POST',bad)).s,400,JSON.stringify(bad));
-assert.equal((await adm('/admin/control/thresholds','POST',{stale_days:5,watch_per_staff:4,needs_per_staff:6})).s,200);
-const t2=(await adm('/admin/control/team?days=7')).j;assert.equal(t2.thresholds.watch_per_staff,4);assert.equal(t2.areas.find(a=>a.area==='support').status,'needs');
-assert.equal((await adm('/admin/control/overview')).j.stock_labels.stale_pending,'طلبات بلا رد +5 أيام');
-assert.ok((await adm('/admin/audit')).j.some(a=>a.action==='ctrl_thresholds'));
-await adm('/admin/control/thresholds','POST',{stale_days:3,watch_per_staff:8,needs_per_staff:15});
-// إشعار تجاوز الموعد: مرة واحدة، ويُعاد عند تغيير الموعد
-const nm=async()=>(await adm('/notifications')).j.filter(n=>String(n.text).includes('تجاوزت موعدها')).length;
-const n0=await nm();
-const iss=await adm('/admin/control/issues','POST',{kind:'tech',title:'مشكلة متأخرة للإشعار',priority:'medium',due:'2026-01-02'});assert.equal(iss.s,200);
-await adm('/admin/control/overview');assert.equal(await nm(),n0+1);
-await adm('/admin/control/overview');assert.equal(await nm(),n0+1,'لا تكرار');
-await adm(`/admin/control/issues/${iss.j.id}`,'POST',{due:'2026-01-03'});await adm('/admin/control/overview');assert.equal(await nm(),n0+2,'يُعاد بعد تغيير الموعد');
-assert.equal((await usr('/notifications')).j.some(n=>String(n.text).includes('تجاوزت موعدها')),false,'لا يصل لغير المدير');
-});
-
-test('لوحة القيادة: أداء مقبول على بيانات كبيرة',async()=>{
-const adm=cl();await adm('/login','POST',{email:'admin@t.sa',password:'12345678'});
-{const d=new DatabaseSync(DBF);d.exec('BEGIN');
-const iu=d.prepare("INSERT OR IGNORE INTO users(name,email,pass,city,role,account_type,created_at) VALUES(?,?,?,?,?,?,datetime('now',?))");
-for(let i=0;i<3000;i++)iu.run('م'+i,`bulk${i}@t.sa`,'x','الرياض','user',i%3?'client':'helper','-'+(i%60)+' days');
-const ir=d.prepare("INSERT OR IGNORE INTO reports(reporter_id,type,target_id,reason,status,created_at) VALUES(?,?,?,?,'open',datetime('now',?))");
-for(let i=0;i<5000;i++)ir.run(20000+i,'user',30000+i,'سبب','-'+(i%30)+' days');
-d.exec('COMMIT');d.close()}
-const t0=Date.now();
-for(const p of ['overview?days=90','team?days=30','report?days=30','top'])assert.equal((await adm('/admin/control/'+p)).s,200,p);
-const ms=Date.now()-t0;assert.ok(ms<8000,'أربعة طلبات على بيانات كبيرة: '+ms+'ms');
-});
-
-test('لوحة القيادة: التقرير اليومي والأسبوعي والشهري',async()=>{
-const adm=cl();await adm('/login','POST',{email:'admin@t.sa',password:'12345678'});
-for(const d of [1,7,30])assert.equal((await adm('/admin/control/report?days='+d)).j.days,d);
-assert.equal((await adm('/admin/control/report?days=5')).j.days,7,'قيمة غير معروفة ترجع للأسبوعي');
-const r=(await adm('/admin/control/report?days=1')).j;assert.ok(r.ops&&typeof r.ops.open_reports==='number'&&r.ops.stale_days>=1&&Array.isArray(r.kpis));
-const usr=await reg('ctl5');assert.equal((await usr('/admin/control/report?days=1')).s,403);
-});
-
-test('لوحة القيادة: إسناد المشكلات لحساب، ونسخ السياسات، والطلب والنمو',async()=>{
-const adm=cl();await adm('/login','POST',{email:'admin@t.sa',password:'12345678'});
-const stf=await reg('ctl6');const usr=await reg('ctl7');
-{const d=new DatabaseSync(DBF);d.prepare("UPDATE users SET role='staff',perms='support' WHERE email='ctl6@t.sa'").run();d.close()}
-const sid=(await stf('/me')).j.user.id,uid=(await usr('/me')).j.user.id;
-const ppl=(await adm('/admin/control/people')).j.people;assert.ok(ppl.some(p=>p.id===sid)&&!ppl.some(p=>p.id===uid),'المسؤولون: مدراء وموظفون فقط');
-assert.equal((await adm('/admin/control/issues','POST',{kind:'tech',title:'مسند لمستخدم عادي',priority:'low',owner_id:uid})).s,400);
-const nm=async w=>(await w('/notifications')).j.filter(n=>String(n.text).includes('مسندة')||String(n.text).includes('أُسندت')).length;
-const n0=await nm(stf);
-const i=await adm('/admin/control/issues','POST',{kind:'tech',title:'مشكلة مسندة للموظف',priority:'high',owner_id:sid,due:'2026-01-05'});assert.equal(i.s,200);
-assert.equal(await nm(stf),n0+1,'يصله إشعار الإسناد');
-const t=(await adm('/admin/control/team?days=7')).j;assert.ok(t.members.find(m=>m.id===sid).open_tasks>=1,'المهام تُحسب بالحساب لا بالاسم');
-await adm('/admin/control/overview');assert.equal(await nm(stf),n0+2,'وإشعار التجاوز يصل صاحب المهمة');
-assert.equal((await usr('/admin/control/people')).s,403);
-// السياسات: نسخة عند كل تعديل، وتوصية عند تأخر المراجعة
-const pol=await adm('/admin/control/registry','POST',{kind:'policy',title:'سياسة الإلغاء',body:'النص الأول',status:'active',review_due:'2026-01-01'});assert.equal(pol.s,200);
-assert.equal((await adm('/admin/control/registry','POST',{kind:'policy',title:'تاريخ سيئ',review_due:'2026-02-31'})).s,400);
-assert.equal((await adm(`/admin/control/registry/${pol.j.id}/versions`)).j.versions.length,0);
-assert.equal((await adm(`/admin/control/registry/${pol.j.id}`,'POST',{body:'النص الثاني'})).s,200);
-assert.equal((await adm(`/admin/control/registry/${pol.j.id}`,'POST',{body:'النص الثالث'})).s,200);
-const v=(await adm(`/admin/control/registry/${pol.j.id}/versions`)).j.versions;assert.equal(v.length,2);assert.equal(v[0].body,'النص الثاني');assert.equal(v[1].body,'النص الأول');
-assert.equal((await usr(`/admin/control/registry/${pol.j.id}/versions`)).s,403);
-assert.ok((await adm('/admin/control/overview')).j.recs.some(r=>r.id==='review:'+pol.j.id),'مراجعة متأخرة');
-// الطلب والنمو
-const dm=(await adm('/admin/control/demand?days=30')).j;assert.ok(Array.isArray(dm.categories)&&Array.isArray(dm.cities)&&typeof dm.multi_section_agreements==='number');
-assert.equal((await usr('/admin/control/demand')).s,403);assert.equal((await stf('/admin/control/demand')).s,403);
-});
-
-test('القسم يُسجَّل على المهمة والاتفاق ويظهر في الطلب والنمو',async()=>{
-const adm=cl();await adm('/login','POST',{email:'admin@t.sa',password:'12345678'});
-const h=await reg('ctg1'),cli=await reg('ctg2');
-const cats=(await h('/skills')).j.categories;assert.ok(cats.length>=2);
-assert.equal((await asHelper(h)).s,200);assert.equal((await h('/me/sections','POST',{category_ids:[cats[0].id,cats[1].id]})).s,200);
-const hid=(await h('/me')).j.user.id;
-assert.equal((await cli(`/direct/${hid}/task`)).j.sections.length,2,'العميل يرى أقسام المساعد');
-assert.equal((await cli(`/direct/${hid}/task`,'POST',{})).s,400,'مساعد بقسمين: لا بد من اختيار');
-assert.equal((await cli(`/direct/${hid}/task`,'POST',{category_id:999999})).s,400,'قسم ليس عند المساعد');
-assert.equal((await cli(`/direct/${hid}/task`,'POST',{category_id:cats[1].id})).s,200);
-const tid=(await cli(`/direct/${hid}/task`)).j.task.id;assert.equal((await h(`/tasks/${tid}/accept`,'POST')).s,200);
-const ag=await cli(`/direct/${hid}/agreements`,'POST',{amount:200,description:'خدمة تجريبية للقسم'});assert.equal(ag.s,200);
-{const d=new DatabaseSync(DBF);const r=d.prepare('SELECT category_id FROM agreements WHERE id=?').get(ag.j.id);d.close();assert.equal(r.category_id,cats[1].id)}
-const dm=(await adm('/admin/control/demand?days=30')).j;assert.ok(dm.categories.find(x=>x.name===cats[1].name&&x.agreements>=1),'يظهر في جدول الأقسام');
-// مساعد بقسم واحد: يُسجَّل تلقائيًا دون اختيار
-const h1=await reg('ctg3');assert.equal((await asHelper(h1)).s,200);const h1id=(await h1('/me')).j.user.id;
-assert.equal((await cli(`/direct/${h1id}/task`)).j.sections.length,1);assert.equal((await cli(`/direct/${h1id}/task`,'POST',{})).s,200);
 });

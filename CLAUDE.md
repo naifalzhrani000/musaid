@@ -1,4 +1,4 @@
-# منصة المساعد
+# منصة مُصلح
 
 - المكتبات الخارجية ممنوعة في الإنتاج، ومسموحة للاختبار فقط.
 - التقنية: Node.js 22.13+ بدون مكتبات خارجية (`http` و`node:sqlite`)، والواجهة JavaScript عادي: الصفحة في `public/index.html`، والمنطق في `public/app.js`، والتنسيق في `public/app.css`. لا يوجد TypeScript ولا Lint ولا خطوة Build.

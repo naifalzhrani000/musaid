@@ -11,7 +11,7 @@ route('GET','/admin/reports',c=>{can(c,'support');const Q={user:'SELECT name t F
 return all("SELECT rp.*,u.name reporter FROM reports rp JOIN users u ON u.id=rp.reporter_id ORDER BY (rp.status='open') DESC,rp.id DESC LIMIT 100").map(r=>({...r,info:get(Q[r.type],r.target_id)?.t}))});
 route('POST','/admin/reports/(\\d+)/resolve',c=>{const a=can(c,'support'),r=get('SELECT * FROM reports WHERE id=?',c.p[0]);if(!r)throw err(404,'غير موجود');const note=str(c.b.note,3,300,'الملاحظة');if(c.b.hide&&r.type==='user'&&a.role!=='admin')throw err(403,'إيقاف الحسابات للمدير فقط');
 if(c.b.hide){if(r.type==='rating')run('UPDATE ratings SET hidden=1 WHERE id=?',r.target_id);if(r.type==='user'&&r.target_id!==a.id){run('UPDATE users SET active=0 WHERE id=?',r.target_id);run('DELETE FROM sessions WHERE user_id=?',r.target_id)}}
-run("UPDATE reports SET status='resolved',note=?,resolved_by=COALESCE(resolved_by,?),resolved_at=COALESCE(resolved_at,datetime('now')) WHERE id=?",note,a.id,r.id);
+run("UPDATE reports SET status='resolved',note=? WHERE id=?",note,r.id);
 const pub=String(c.b.reply||'').trim().slice(0,500);notify(r.reporter_id,`تم النظر في بلاغك رقم ${r.id}`+(pub?`: ${pub}`:'.'),null);audit(a.id,'report',`${r.id}:${r.type}:${c.b.hide?'hide':'keep'}:${note}`);return{ok:1}});
 route('GET','/admin/stats',c=>{adm(c);const n=s=>get(s).n;return{users:n('SELECT COUNT(*) n FROM users'),points_issued:n('SELECT COALESCE(SUM(delta),0) n FROM points_ledger WHERE delta>0'),rules:all('SELECT * FROM reward_rules'),users_list:all('SELECT id,name,email,role,active,phone,flagged,suspended_until,(flagged=1 OR suspended_until>datetime(\'now\')) restricted,(SELECT COUNT(*) FROM pledges WHERE user_id=users.id) pledged,(SELECT COUNT(*) FROM agreement_cancellations c WHERE c.by_id=users.id AND c.created_at>datetime(\'now\',\'-30 days\')) cancels FROM users ORDER BY id DESC LIMIT 100')}});
 route('POST','/admin/rules',c=>{const a=adm(c),p=+c.b.points;if(!Number.isInteger(p)||p<0||!get('SELECT 1 x FROM reward_rules WHERE key=?',c.b.key))throw err(400,'قيمة غير صالحة');
@@ -20,8 +20,7 @@ route('POST','/admin/users/(\\d+)/active',c=>{const a=adm(c),why=str(c.b.reason,
 run('UPDATE users SET active=? WHERE id=?',c.b.active?1:0,+c.p[0]);if(!c.b.active)run('DELETE FROM sessions WHERE user_id=?',+c.p[0]);audit(a.id,'user_active',`${c.p[0]}:${c.b.active}:${why}`);return{ok:1}});
 route('POST','/admin/settings',c=>{const a=adm(c),b=c.b,ib=String(b.iban||'').replace(/\s/g,'').toUpperCase(),gd=b.commission_grace_days===''||b.commission_grace_days==null?3:Math.max(0,Math.floor(+b.commission_grace_days||0));if(!/^SA\d{22}$/.test(ib))throw err(400,'رقم الآيبان غير صالح (SA متبوعة بـ 22 رقمًا)');
 const v={bank_name:str(b.bank_name,2,80,'اسم البنك'),account_name:str(b.account_name,2,120,'اسم الحساب'),iban:ib,commission_grace_days:String(gd)};for(const k of ['org_name','org_cr','dispute_clause','penalty_rules','support_email','support_phone','support_address'])if(String(b[k]||'').trim())v[k]=str(b[k],2,3000,k);
-for(const k of ['terms_text','privacy_text'])if(String(b[k]||'').trim())v[k]=str(b[k],2,20000,k);if(String(b.vat_threshold??'')!==''){const n=+b.vat_threshold;if(!(n>=0&&n<=1e9))throw err(400,'حد تفعيل الضريبة غير صالح');v.vat_threshold=String(Math.round(n))}
-for(const k of ['cancel_suspend_days']){if(String(b[k]??'')!==''){const n=Math.floor(+b[k]);if(!(n>=1&&n<=3650))throw err(400,'قيمة غير صالحة لإعدادات الإلغاء');v[k]=String(n)}}
+for(const k of ['terms_text','privacy_text'])if(String(b[k]||'').trim())v[k]=str(b[k],2,20000,k);for(const k of ['cancel_suspend_days']){if(String(b[k]??'')!==''){const n=Math.floor(+b[k]);if(!(n>=1&&n<=3650))throw err(400,'قيمة غير صالحة لإعدادات الإلغاء');v[k]=String(n)}}
 for(const k in v)run('INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',k,v[k]);audit(a.id,'settings',`iban=${ib}`);return{ok:1}});
 route('GET','/admin/users/(\\d+)/pledge',c=>{adm(c);const r=get('SELECT text,ip,accepted_at FROM pledges WHERE user_id=? ORDER BY id DESC',c.p[0]);if(!r)throw err(404,'لم يوقّع هذا المستخدم التعهد بعد');return r});
 route('POST','/admin/users/(\\d+)/lift',c=>{const a=adm(c),why=str(c.b.reason,3,300,'السبب');run('UPDATE users SET flagged=0,suspended_until=NULL WHERE id=?',+c.p[0]);audit(a.id,'lift',`${c.p[0]}:${why}`);notify(+c.p[0],'تم رفع القيود عن حسابك','#/profile');return{ok:1}});
@@ -64,7 +63,7 @@ fs.renameSync(RESTORE_PREVIEW,RESTORE_PENDING);audit(a.id,'restore_apply',path.b
 setTimeout(()=>process.exit(0),800);return{ok:1,restarting:true,safety:path.basename(safety)}});
 route('GET','/admin/contact-messages',c=>{can(c,'support');return all('SELECT id,name,email,body,created_at,status,reply,replied_at FROM contact_messages ORDER BY (status=\'new\') DESC,id DESC LIMIT 100')});
 route('POST','/admin/contact-messages/(\\d+)/reply',async c=>{const a=can(c,'support');const m=get('SELECT * FROM contact_messages WHERE id=?',+c.p[0]);if(!m)throw err(404,'غير موجودة');const text=str(c.b.body,2,2000,'الرد');
-const ok=await sendMail(m.email,'رد من فريق المساعد',`<div dir="rtl"><p>${hx(text).replace(/\n/g,'<br>')}</p></div>`);if(!ok)throw err(503,'تعذّر إرسال البريد، تحقق من إعداد البريد على الخادم');
+const ok=await sendMail(m.email,'رد من فريق مُصلح',`<div dir="rtl"><p>${hx(text).replace(/\n/g,'<br>')}</p></div>`);if(!ok)throw err(503,'تعذّر إرسال البريد، تحقق من إعداد البريد على الخادم');
 run("UPDATE contact_messages SET status='replied',reply=?,replied_at=datetime('now'),replied_by=? WHERE id=?",text,a.id,m.id);audit(a.id,'contact_reply',String(m.id));return{ok:1}});
 route('POST','/admin/contact-messages/(\\d+)/delete',c=>{const a=can(c,'support');const m=get('SELECT id FROM contact_messages WHERE id=?',+c.p[0]);if(!m)throw err(404,'غير موجودة');run('DELETE FROM contact_messages WHERE id=?',m.id);audit(a.id,'contact_message_deleted',String(m.id));return{ok:1}});
 
@@ -286,7 +285,7 @@ route('GET','/admin/export',c=>{
 });
 
 // ملف المستخدم للإدارة: بياناته، أقسامه، تقييماته، وطلباته
-route('GET','/admin/platform-invoices',c=>{adm(c);return all('SELECT p.id,p.number,p.amount,p.vat_amount,ROUND(p.amount+p.vat_amount,2) total,p.status,p.issued_at,p.paid_at,u.name helper FROM platform_invoices p JOIN users u ON u.id=p.helper_id ORDER BY p.id DESC LIMIT 200')});
+route('GET','/admin/platform-invoices',c=>{adm(c);return all('SELECT p.id,p.number,p.amount,p.status,p.issued_at,p.paid_at,u.name helper FROM platform_invoices p JOIN users u ON u.id=p.helper_id ORDER BY p.id DESC LIMIT 200')});
 route('POST','/admin/platform-invoices/(\\d+)/mark-paid',c=>tx(()=>{const a=adm(c),id=+c.p[0];const r=get('SELECT * FROM platform_invoices WHERE id=?',id);if(!r)throw err(404,'الفاتورة غير موجودة');if(r.status==='paid')throw err(400,'الفاتورة مسددة');
 const ids=JSON.parse(r.commission_ids||'[]').map(Number).filter(Boolean);if(ids.length)run(`UPDATE agreement_commissions SET status='settled',paid_at=datetime('now') WHERE status='due' AND helper_id=? AND id IN (${ids.map(()=>'?').join(',')})`,r.helper_id,...ids);
 run("UPDATE platform_invoices SET status='paid',paid_at=datetime('now'),paid_note=? WHERE id=?",String(c.b.note||'').trim().slice(0,200),id);
@@ -307,7 +306,7 @@ route('GET','/admin/users/(\\d+)/profile',c=>{
 route('GET','/admin/admins',c=>{adm(c);return all("SELECT id,name,email,active,created_at FROM users WHERE role='admin' ORDER BY id")});
 
 // إعدادات المنصة للمدير: قراءة كل المفاتيح القابلة للتحرير
-const SETTING_KEYS=['bank_name','account_name','iban','commission_grace_days','vat_threshold','org_name','org_cr','dispute_clause','penalty_rules','support_email','support_phone','support_address'];
+const SETTING_KEYS=['bank_name','account_name','iban','commission_grace_days','org_name','org_cr','dispute_clause','penalty_rules','support_email','support_phone','support_address'];
 route('GET','/admin/settings',c=>{adm(c);const out={};for(const k of SETTING_KEYS)out[k]=SET()[k]??'';return out});
 
 // اختبار محرك المطابقة للمدير: أي الأقسام تطابق عبارة بحث، دون حفظ شيء
