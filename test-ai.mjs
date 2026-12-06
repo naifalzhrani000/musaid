@@ -1,8 +1,8 @@
 // اختبارات مركز الذكاء: الصلاحيات، وضع المراقبة، الموافقة، التنفيذ التلقائي، زر الطوارئ، سجل التدقيق، والحدود المالية.
 import {test,before,after} from 'node:test';import assert from 'node:assert/strict';import {spawn} from 'node:child_process';
-import {DatabaseSync} from 'node:sqlite';import {readFileSync,readdirSync} from 'node:fs';import {join} from 'node:path';import {tmpdir} from 'node:os';
+import {DatabaseSync} from 'node:sqlite';import {readFileSync,readdirSync} from 'node:fs';import {join} from 'node:path';import {waitForHealth} from './itest/wait-ready.mjs';import {tmpdir} from 'node:os';
 const PORT=3980,B='http://localhost:'+PORT;let DBF,srv;
-before(async()=>{DBF=join(tmpdir(),'ai'+Date.now()+'.db');srv=spawn('node',['server.js'],{env:{...process.env,AI_SCHEDULER:'0',RESEND_API_KEY:'',REGISTER_PER_HOUR:'1000',PORT,DB_FILE:DBF,ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'x'},stdio:'ignore'});await new Promise(r=>setTimeout(r,1500))});
+before(async()=>{DBF=join(tmpdir(),'ai'+Date.now()+'.db');srv=spawn('node',['server.js'],{env:{...process.env,AI_SCHEDULER:'0',RESEND_API_KEY:'',REGISTER_PER_HOUR:'1000',PORT,DB_FILE:DBF,ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'x'},stdio:'ignore'});await waitForHealth(PORT,srv)});
 after(()=>srv.kill());
 const cl=()=>{let ck='';return async(p,m='GET',b)=>{const r=await fetch(B+'/api'+p,{method:m,headers:{'content-type':'application/json',cookie:ck},body:b?JSON.stringify(b):undefined});ck=r.headers.get('set-cookie')?.split(';')[0]||ck;return{s:r.status,j:await r.json().catch(()=>({}))}}};
 let ph=0;const phone=()=>'05'+String(60000000+(++ph));
