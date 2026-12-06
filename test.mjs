@@ -5,10 +5,10 @@ import {DatabaseSync} from 'node:sqlite';
 import {createHash,createHmac} from 'node:crypto';
 import {existsSync,readdirSync,statSync} from 'node:fs';
 import {join} from 'node:path';
-import {tmpdir} from 'node:os';
+import {tmpdir} from 'node:os';import {waitForHealth} from './itest/wait-ready.mjs';
 let DBF;
 let srv;const B='http://localhost:3999';
-before(async()=>{DBF=join(tmpdir(),'t'+Date.now()+'.db');srv=spawn('node',['server.js'],{env:{...process.env,RESEND_API_KEY:'',REGISTER_PER_HOUR:'1000',ASSISTANT_PER_HOUR:'5000',PORT:3999,DB_FILE:DBF,ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'test-token'},stdio:'ignore'});await new Promise(r=>setTimeout(r,1200))});
+before(async()=>{DBF=join(tmpdir(),'t'+Date.now()+'.db');srv=spawn('node',['server.js'],{env:{...process.env,RESEND_API_KEY:'',REGISTER_PER_HOUR:'1000',ASSISTANT_PER_HOUR:'5000',PORT:3999,DB_FILE:DBF,ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'test-token'},stdio:'ignore'});await waitForHealth(3999,srv)});
 after(()=>srv.kill());
 const cl=()=>{let ck='';return async(p,m='GET',b)=>{const r=await fetch(B+'/api'+p,{method:m,headers:{'content-type':'application/json',cookie:ck},body:b?JSON.stringify(b):undefined});ck=r.headers.get('set-cookie')?.split(';')[0]||ck;return{s:r.status,j:await r.json().catch(()=>({}))}}};
 let phSeq=0;const ph=()=>'05'+String(70000000+(++phSeq));
@@ -199,14 +199,14 @@ assert.match(r.j.error,/تعذّر إرسال البريد/);
 });
 
 test('النسخ الاحتياطي التلقائي: ينشئ نسخًا ويحذف القديم',async()=>{
-const dir='/tmp/bk'+Date.now();const dbf='/tmp/bkdb'+Date.now()+'.db';
+const dir=join(tmpdir(),'bk'+Date.now());const dbf=join(tmpdir(),'bkdb'+Date.now()+'.db');
 const srv3=spawn('node',['server.js'],{env:{...process.env,RESEND_API_KEY:'',PORT:3995,DB_FILE:dbf,BACKUP_DIR:dir,BACKUP_EVERY_SECONDS:'60',BACKUP_KEEP:'2',ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'test-token'},stdio:'ignore'});
 try{
-await new Promise(r=>setTimeout(r,1000));
+await waitForHealth(3995,srv3);
 const names=()=>existsSync(dir)?readdirSync(dir).filter(x=>/^backup-.*\.db$/.test(x)):[];
 const deadline=Date.now()+25000;while(names().length<1&&Date.now()<deadline)await new Promise(r=>setTimeout(r,300));
 assert.equal(names().length,1);
-assert.equal(statSync(join(dir,names()[0])).mode&0o777,0o600);
+if(process.platform!=='win32')assert.equal(statSync(join(dir,names()[0])).mode&0o777,0o600);
 const ok=names()[0];const db=new DatabaseSync(join(dir,ok));assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE name='users'").get());db.close();
 }finally{srv3.kill()}
 });
@@ -312,8 +312,8 @@ assert.ok(!(await c2('/me')).j.user,'الجلسة الأخرى يجب أن تن�
 assert.equal((await c1('/me')).j.user.email,'se2@t.sa','الجلسة الحالية تبقى');
 });
 test('حد التسجيل: يُرفض بعد تجاوز العدد المسموح',async()=>{
-const srv=spawn('node',['server.js'],{env:{...process.env,RESEND_API_KEY:'',REGISTER_PER_HOUR:'2',PORT:3994,DB_FILE:'/tmp/rl'+Date.now()+'.db',ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'x'},stdio:'ignore'});
-try{await new Promise(r=>setTimeout(r,1200));
+const srv=spawn('node',['server.js'],{env:{...process.env,RESEND_API_KEY:'',REGISTER_PER_HOUR:'2',PORT:3994,DB_FILE:join(tmpdir(),'rl'+Date.now()+'.db'),ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'x'},stdio:'ignore'});
+try{await waitForHealth(3994,srv);
 const post=(email)=>fetch('http://localhost:3994/api/register',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'حد تسجيل',email,password:'12345678',terms:1,age:1,phone:ph()})});
 assert.equal((await post('rl1@t.sa')).status,200);assert.equal((await post('rl2@t.sa')).status,200);
 assert.equal((await post('rl3@t.sa')).status,429);
@@ -1025,7 +1025,7 @@ test('روابط الإشعارات: مسار داخلي (#/) فقط، ويُر�
 });
 test('تنظيف الهوية والآيبان القديمين يعمل مرة واحدة فقط، لا عند كل تشغيل',async()=>{
  const dbf=join(tmpdir(),'pii'+Date.now()+'.db');
- const boot=async()=>{const p=spawn('node',['server.js'],{env:{...process.env,RESEND_API_KEY:'',PORT:3993,DB_FILE:dbf,ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'x'},stdio:'ignore'});await new Promise(r=>setTimeout(r,1200));return p};
+ const boot=async()=>{const p=spawn('node',['server.js'],{env:{...process.env,RESEND_API_KEY:'',PORT:3993,DB_FILE:dbf,ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'x'},stdio:'ignore'});await waitForHealth(3993,p);return p};
  const stop=async p=>{p.kill();await new Promise(r=>setTimeout(r,400))};
  const q=f=>{const d=new DatabaseSync(dbf);try{return f(d)}finally{d.close()}};
  let p=await boot();
