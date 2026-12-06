@@ -5,9 +5,13 @@
   "scripts": {
     "start": "node server.js",
     "test": "node --test --test-concurrency=1 test.mjs test-ai.mjs",
-    "test:integration": "node --test itest/integration.test.mjs"
+    "test:integration": "node --test itest/integration.test.mjs",
+    "test:browser": "node browser-suite.mjs"
   },
   "engines": {
     "node": ">=22.13"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.2"
   }
 }

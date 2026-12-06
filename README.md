@@ -2,6 +2,10 @@
 
 Node 22.13+ بلا أي حزم خارجية (SQLite المدمج `node:sqlite`).
 
+## اختبارات المتصفح (للتطوير)
+
+بعد فك المشروع شغّل `npm install` ثم `npx playwright install chromium` لتنزيل Chromium المستخدم في اختبارات الواجهة. Playwright اعتماد تطوير فقط ولا يُستخدم أثناء تشغيل الموقع في الإنتاج.
+
 ## التشغيل
 
     ADMIN_EMAIL=you@example.com npm start     # http://localhost:3000
