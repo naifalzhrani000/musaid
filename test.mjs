@@ -925,30 +925,6 @@ assert.equal((await adm(`/admin/platform-invoices/${pi.j.id}/mark-paid`,'POST',{
 
 
 
-test('فنيو المتجر: المتجر يديرهم، والعميل يراهم بلا أرقام، والاتفاق يحدد الفني ويكشف رقمه بعد الموافقة',async()=>{
-const cat=(await cl()('/skills')).j.categories.find(c=>c.name==='سباكة').id;
-const o=cl();await o('/register','POST',{name:'عميل فنيين',email:'tc1@t.sa',password:'12345678',terms:1,age:1,phone:ph(),city:'جدة'});await verifyEmail(o);await o('/profile','POST',{name:'عميل فنيين',phone:'0500009311'});
-const oid=(await o('/me')).j.user.id;
-const h=cl();await h('/register','POST',{name:'متجر فنيين',email:'tc2@t.sa',password:'12345678',terms:1,age:1,phone:ph(),city:'جدة',account_type:'helper',helper_type:'establishment',category_ids:[cat]});await verifyEmail(h);await h('/profile','POST',{name:'متجر فنيين',phone:'0500009312'});await h('/pledge','POST',{accept:true,name:'متجر فنيين'});
-const hid=(await h('/me')).j.user.id;
-assert.equal((await o('/shop/technicians','POST',{name:'فني',phone:'0511111111'})).s,403,'العميل لا يضيف فنيين');
-const t1=await h('/shop/technicians','POST',{name:'أحمد الفني',phone:'0511111111',specialty:'سباكة'});assert.equal(t1.s,200);
-assert.equal((await h('/shop/technicians','POST',{name:'س',phone:'12'})).s,400,'رقم الفني غير صحيح مرفوض');
-const pub=(await o('/shop/'+hid)).j;assert.equal(pub.technicians.length,1);assert.equal(pub.technicians[0].phone,undefined,'لا أرقام في العرض العام');
-assert.equal((await o('/direct/'+hid+'/agreements','POST',{amount:100,description:'تركيب'})).s,400,'الاتفاق يتطلب اختيار فني');
-assert.equal((await o('/direct/'+hid+'/agreements','POST',{amount:100,description:'تركيب',technician_id:999})).s,400,'فني غير تابع للمتجر مرفوض');
-const ag=await o('/direct/'+hid+'/agreements','POST',{amount:100,description:'تركيب',technician_id:t1.j.id});assert.equal(ag.s,200);
-let row=(await o('/direct/'+hid+'/agreements')).j.find(g=>g.id===ag.j.id);assert.equal(row.technician,null,'قبل الموافقة لا يظهر رقم الفني');
-assert.equal((await o('/agreements/'+ag.j.id+'/approve','POST')).s,403,'الموافقة للمتجر فقط');
-assert.equal((await h('/agreements/'+ag.j.id+'/approve','POST')).s,200,'المتجر يوافق');
-row=(await o('/direct/'+hid+'/agreements')).j.find(g=>g.id===ag.j.id);assert.equal(row.technician.name,'أحمد الفني');assert.equal(row.technician.phone,'0511111111','يظهر رقم الفني للعميل بعد الموافقة');
-assert.equal((await h('/direct/'+oid+'/agreements')).j.find(g=>g.id===ag.j.id).technician.phone,'0511111111','المتجر يرى رقم فنيه');
-assert.equal((await h('/shop/technicians/'+t1.j.id+'/delete','POST')).s,200,'حذف (إلغاء تفعيل) الفني');
-assert.equal((await o('/shop/'+hid)).j.technicians.length,0,'الفني المعطّل يختفي من العرض');
-assert.equal((await o('/direct/'+hid+'/agreements')).j.find(g=>g.id===ag.j.id).technician.name,'أحمد الفني','الاتفاق القديم يحتفظ بمرجع الفني');
-assert.equal((await o('/direct/'+hid+'/task')).s,404,'مسار المهام محذوف');
-assert.equal((await h('/shop/products','POST',{title:'صنبور',price:45})).s,404,'منتجات المتجر محذوفة');
-});
 test('الكوكي: يُطابق اسم sid بالضبط ولا يُقبل xsid',async()=>{
  const lr=await fetch(B+'/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:'admin@t.sa',password:'12345678'})});
  const sid=/sid=(\w+)/.exec(lr.headers.get('set-cookie'))[1];

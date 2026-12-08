@@ -22,7 +22,6 @@ import './src/routes/shared.js';
 import './src/routes/account.js';
 import './src/routes/follow.js';
 import './src/routes/accounting.js';
-import './src/routes/shop.js';
 import './src/routes/discounts.js';
 import './src/routes/admin.js';
 import './src/routes/ai.js';
