@@ -86,9 +86,8 @@ if(!db.prepare("SELECT 1 x FROM pragma_table_info('platform_invoices') WHERE nam
 db.exec("CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY,client_id INT NOT NULL REFERENCES users(id),helper_id INT NOT NULL REFERENCES users(id),status TEXT NOT NULL,agreement_id INT,created_at TEXT DEFAULT CURRENT_TIMESTAMP,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)");
 if(!db.prepare("SELECT 1 x FROM pragma_table_info('tasks') WHERE name='rated'").get())db.exec("ALTER TABLE tasks ADD COLUMN rated INT NOT NULL DEFAULT 0");
 // فنيو المتجر: سجلات يديرها المتجر فقط، ولا يدخل الفني التطبيق. الرقم لا يظهر إلا للطرفين بعد الموافقة على الاتفاق.
-db.exec("CREATE TABLE IF NOT EXISTS store_technicians(id INTEGER PRIMARY KEY,store_id INT NOT NULL REFERENCES users(id),name TEXT NOT NULL,phone TEXT NOT NULL,specialty TEXT,photo_id INT,active INT NOT NULL DEFAULT 1,created_at TEXT DEFAULT CURRENT_TIMESTAMP)");
-db.exec("CREATE INDEX IF NOT EXISTS store_technicians_store ON store_technicians(store_id,active)");
-for(const [col,def] of [['source','TEXT'],['technician_id','INT']]){if(!db.prepare("SELECT 1 x FROM pragma_table_info('agreements') WHERE name=?").get(col))db.exec(`ALTER TABLE agreements ADD COLUMN ${col} ${def}`)}
+db.exec("DROP INDEX IF EXISTS store_technicians_store;DROP TABLE IF EXISTS store_technicians");
+if(!db.prepare("SELECT 1 x FROM pragma_table_info('agreements') WHERE name='source'").get())db.exec('ALTER TABLE agreements ADD COLUMN source TEXT');if(db.prepare("SELECT 1 x FROM pragma_table_info('agreements') WHERE name='technician_id'").get())db.exec('ALTER TABLE agreements DROP COLUMN technician_id');
 db.exec("CREATE TABLE IF NOT EXISTS agreement_notes(agreement_id INTEGER PRIMARY KEY REFERENCES agreements(id),notes TEXT NOT NULL DEFAULT '',updated_at TEXT)");
 // المتابعة
 db.exec(`CREATE TABLE IF NOT EXISTS user_follows(follower_id INT NOT NULL REFERENCES users(id),followed_id INT NOT NULL REFERENCES users(id),created_at TEXT DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(follower_id,followed_id));`);
