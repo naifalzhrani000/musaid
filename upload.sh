@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
 # رفع التغييرات إلى GitHub بأمر واحد
 # الاستخدام: ./upload.sh "وصف التغيير"
-# إذا لم تكتب وصفًا، يُستخدم وصف افتراضي مع التاريخ.
 
 set -e
 
-# الانتقال إلى مجلد السكربت نفسه (يجب أن يكون داخل مجلد المستودع)
 cd "$(dirname "$0")"
 
 if [ ! -d .git ]; then
@@ -17,16 +15,19 @@ BRANCH=$(git rev-parse --abbrev-ref HEAD)
 MESSAGE="${1:-تحديث $(date '+%Y-%m-%d %H:%M')}"
 
 echo "الفرع: $BRANCH"
-echo "التغييرات:"
 git add -A
 git status --short
 
 if git diff --cached --quiet; then
-  echo "لا توجد تغييرات جديدة للرفع."
-  exit 0
+  echo "لا توجد تغييرات جديدة للتسجيل."
+else
+  git commit -m "$MESSAGE"
 fi
 
-git commit -m "$MESSAGE"
+echo "سحب التحديثات من GitHub..."
+git pull --rebase origin "$BRANCH"
+
+echo "رفع التغييرات..."
 git push origin "$BRANCH"
 
 echo "تم الرفع بنجاح."
