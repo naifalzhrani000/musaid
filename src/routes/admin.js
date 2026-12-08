@@ -107,11 +107,30 @@ run('INSERT INTO direct_messages(from_id,to_id,body) VALUES(?,?,?)',a.id,id,c.b.
 route('POST','/admin/agreement-commissions/(\\d+)/refunded',c=>{can(c,'finance');const row=get("SELECT id FROM agreement_commissions WHERE id=? AND status='refund_due'",c.p[0]);if(!row)throw err(400,'هذه العمولة لا تحتاج استردادًا');run("UPDATE agreement_commissions SET status='refunded' WHERE id=?",row.id);audit(c.u.id,'agreement_commission_refunded',String(row.id));return{ok:1}});
 
 // تحليلات البحث وتحليلات الأقسام (الطلبات المنشورة أُلغيت، فيبقى البحث الفاشل والعرض)
-route('GET','/admin/insights',c=>{adm(c);const days=[7,30,0].includes(+c.q.days)?+c.q.days:30,since=days?new Date(Date.now()-days*864e5).toISOString().slice(0,19).replace('T',' '):'1970-01-01 00:00:00';
-const supply=new Map(all("SELECT us.category_id,COUNT(*) n FROM user_sections us JOIN users u ON u.id=us.user_id WHERE u.active=1 AND u.account_type='helper' GROUP BY us.category_id").map(x=>[x.category_id,x.n]));
-const demand=[];const gap=demand.map(d=>({id:d.id,name:d.name,cat:d.cat,n:d.n,helpers:supply.get(d.id)||0}));
-const failed=all(`SELECT text,COUNT(*) n,MAX(at) last FROM failed_searches WHERE at>=? GROUP BY text ORDER BY n DESC,last DESC LIMIT 20`,since);
-return{days,total:0,demand,gap,failed}});
+route('GET','/admin/insights',c=>{adm(c);
+  const days=[7,30,0].includes(+c.q.days)?+c.q.days:30;
+  const since=days?new Date(Date.now()-days*864e5).toISOString().slice(0,19).replace('T',' '):'1970-01-01 00:00:00';
+  const total=get('SELECT COUNT(*) n FROM agreements WHERE created_at>=?',since).n;
+  // الطلب: طلبات بلا مساعد مصنّفة حسب القسم (مصدرها عمليات البحث الفاشل)
+  const demand=all(`SELECT f.category_id id,sc.name name,COUNT(*) n FROM failed_searches f JOIN skill_categories sc ON sc.id=f.category_id WHERE f.category_id IS NOT NULL AND f.at>=? GROUP BY f.category_id ORDER BY n DESC LIMIT 30`,since).map(d=>({...d,cat:d.name}));
+  // العرض: عدد المساعدين النشطين المسجلين في كل قسم
+  const supply=new Map(all("SELECT us.category_id,COUNT(*) n FROM user_sections us JOIN users u ON u.id=us.user_id WHERE u.active=1 AND u.account_type='helper' GROUP BY us.category_id").map(x=>[x.category_id,x.n]));
+  const gap=demand.map(d=>({id:d.id,name:d.name,cat:d.name,n:d.n,helpers:supply.get(d.id)||0}));
+  const failed=all(`SELECT text,COUNT(*) n,MAX(at) last FROM failed_searches WHERE at>=? GROUP BY text ORDER BY n DESC,last DESC LIMIT 20`,since);
+  // مؤشرات الأداء
+  const done=get("SELECT COUNT(*) n FROM agreements WHERE status='completed' AND created_at>=?",since).n;
+  const closedOther=get("SELECT COUNT(*) n FROM agreements WHERE status IN ('completed','cancelled','disputed','closed_disputed') AND created_at>=?",since).n;
+  const avgOrder=get("SELECT ROUND(AVG(COALESCE(total_amount,amount)),2) v FROM agreements WHERE status='completed' AND created_at>=?",since).v;
+  const clients=get("SELECT COUNT(DISTINCT a_id) n FROM agreements WHERE status!='cancelled' AND created_at>=?",since).n;
+  const repeat=get("SELECT COUNT(*) n FROM (SELECT a_id FROM agreements WHERE status!='cancelled' AND created_at>=? GROUP BY a_id HAVING COUNT(*)>=2)",since).n;
+  const acc=get("SELECT ROUND(AVG((julianday(accepted_at)-julianday(created_at))*24),1) v FROM agreements WHERE accepted_at IS NOT NULL AND created_at>=?",since).v;
+  const metrics={
+    completion_rate: closedOther?Math.round(done/closedOther*1000)/10:null,
+    avg_order_value: avgOrder,
+    repeat_rate: clients?Math.round(repeat/clients*1000)/10:null,
+    avg_accept_hours: acc
+  };
+  return{days,total,demand,gap,failed,metrics}});
 
 // بلاغات الرسائل المباشرة: عرض المحادثة بين الطرفين
 route('GET','/admin/reports/(\\d+)/conversation',c=>{const a=can(c,'support'),r=get('SELECT * FROM reports WHERE id=?',+c.p[0]);if(!r)throw err(404,'البلاغ غير موجود');
@@ -338,7 +357,10 @@ route('GET','/admin/shops',c=>{can(c,'support');return all(`SELECT u.id,u.name,u
     (SELECT COUNT(*) FROM users x WHERE x.referred_by=u.id) clients,
     (SELECT COUNT(*) FROM users x WHERE x.referred_by=u.id AND EXISTS(SELECT 1 FROM agreements g WHERE g.a_id=x.id OR g.b_id=x.id)) active_clients,
     (SELECT COUNT(*) FROM agreements g WHERE g.status='completed' AND (g.a_id IN (SELECT id FROM users WHERE referred_by=u.id) OR g.b_id IN (SELECT id FROM users WHERE referred_by=u.id))) completed,
-    (SELECT MAX(x.referred_at) FROM users x WHERE x.referred_by=u.id) last_at
+    (SELECT MAX(x.referred_at) FROM users x WHERE x.referred_by=u.id) last_at,
+    (SELECT COUNT(*) FROM agreements g WHERE g.status='completed' AND (g.a_id=u.id OR g.b_id=u.id)) shop_completed,
+    (SELECT COUNT(*) FROM agreements g WHERE g.status='cancelled' AND (g.a_id=u.id OR g.b_id=u.id)) shop_cancelled,
+    (SELECT COUNT(*) FROM agreements g WHERE (g.a_id=u.id OR g.b_id=u.id)) shop_total
   FROM users u WHERE u.account_type='helper' ORDER BY clients DESC, u.id LIMIT 500`)});
 route('GET','/admin/shops/(\\d+)/clients',c=>{can(c,'support');const id=+c.p[0];const shop=get("SELECT id,name FROM users WHERE id=? AND account_type='helper'",id);if(!shop)throw err(404,'المحل غير موجود');
   return{shop,clients:all(`SELECT u.id,u.name,u.city,u.account_type,u.referred_at,
