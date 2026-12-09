@@ -1534,3 +1534,27 @@ body.dchat-mode .plus-menu button{font-size:15px;padding:12px 16px}
 .ci-form{display:grid;gap:8px;padding:6px 0 4px}
 .ci-form input{padding:12px;border-radius:10px;border:1px solid #d8d8de;font:inherit;font-size:16px;background:#fff}
 body.dchat-mode .dc-plus{background:#00a884;color:#fff;box-shadow:none}
+
+/* تسجيل الدخول عبر Google */
+.gsi-box{display:flex;justify-content:center;min-height:44px}
+.gsi-or{text-align:center;color:#6b6480;font-size:13px;margin:4px 0}
+
+/* زر إلغاء طلب الدفع الكاش عند المتجر */
+body.dchat-mode .dc-cash.dc-cancel{color:#c0392b;border-color:#e6b3ad}
+
+/* مؤشرات مبيعات شغل اليد والهدف */
+.ind-h{margin:18px 0 8px;font-size:17px;color:var(--t)}
+.inds{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:10px}
+.ind{background:#fff;border:1px solid var(--b);border-radius:16px;padding:14px 16px;box-shadow:0 1px 3px rgba(60,40,140,.06);display:flex;flex-direction:column;gap:6px}
+.ind-top{display:flex;align-items:center;justify-content:space-between}
+.ind-top small{color:var(--mu);font-size:13px}
+.ind-pct{background:var(--ml);color:var(--g);border-radius:999px;padding:2px 10px;font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums}
+.ind-val{font-size:26px;color:#241560;font-variant-numeric:tabular-nums}
+.ind-bar{height:9px;background:var(--ml);border-radius:999px;overflow:hidden}
+.ind-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--m),var(--g));border-radius:999px;transition:width .6s ease}
+.ind-foot{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--mu)}
+.ind-left{font-weight:700;color:var(--g)}
+.ind.done{border-color:#9bd9b4}.ind.done .ind-bar i{background:linear-gradient(90deg,#3fb67a,#1f8f5a)}.ind.done .ind-left,.ind.done .ind-pct{color:#1f8f5a}.ind.done .ind-pct{background:#dff5e8}
+.ind-sub{color:var(--mu);font-size:12.5px}
+.ind-note{background:var(--ml);border-radius:12px;padding:11px 14px;font-size:13.5px;line-height:1.7;color:var(--t);margin-bottom:16px}
+.ind-note.muted{background:#f4f2fa;color:var(--mu)}

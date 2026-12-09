@@ -20,6 +20,7 @@ const sidOf=req=>/(?:^|;\s*)sid=(\w+)/.exec(req.headers.cookie||'')?.[1];
 import './src/routes/messages.js';
 import './src/routes/shared.js';
 import './src/routes/account.js';
+import './src/routes/oauth.js';
 import './src/routes/follow.js';
 import './src/routes/accounting.js';
 import './src/routes/discounts.js';

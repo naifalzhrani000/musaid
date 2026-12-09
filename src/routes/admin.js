@@ -360,8 +360,10 @@ route('GET','/admin/shops',c=>{can(c,'support');return all(`SELECT u.id,u.name,u
     (SELECT MAX(x.referred_at) FROM users x WHERE x.referred_by=u.id) last_at,
     (SELECT COUNT(*) FROM agreements g WHERE g.status='completed' AND (g.a_id=u.id OR g.b_id=u.id)) shop_completed,
     (SELECT COUNT(*) FROM agreements g WHERE g.status='cancelled' AND (g.a_id=u.id OR g.b_id=u.id)) shop_cancelled,
-    (SELECT COUNT(*) FROM agreements g WHERE (g.a_id=u.id OR g.b_id=u.id)) shop_total
+    (SELECT COUNT(*) FROM agreements g WHERE (g.a_id=u.id OR g.b_id=u.id)) shop_total,
+    (SELECT CAST(value AS REAL) FROM settings WHERE key='target:yearly:'||u.id) target_yearly
   FROM users u WHERE u.account_type='helper' ORDER BY clients DESC, u.id LIMIT 500`)});
+route('POST','/admin/shops/(\\d+)/target',c=>{const ad=adm(c),id=+c.p[0];const shop=get("SELECT id FROM users WHERE id=? AND account_type='helper'",id);if(!shop)throw err(404,'المتجر غير موجود');const y=Number(c.b.yearly);if(!Number.isFinite(y)||y<0||y>1e9)throw err(400,'الهدف السنوي غير صالح');if(y===0)run('DELETE FROM settings WHERE key=?','target:yearly:'+id);else run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value','target:yearly:'+id,String(Math.round(y*100)/100));audit(ad.id,'shop_target',id+':'+y);return{ok:1,yearly:y}});
 route('GET','/admin/shops/(\\d+)/clients',c=>{can(c,'support');const id=+c.p[0];const shop=get("SELECT id,name FROM users WHERE id=? AND account_type='helper'",id);if(!shop)throw err(404,'المحل غير موجود');
   return{shop,clients:all(`SELECT u.id,u.name,u.city,u.account_type,u.referred_at,
     (SELECT COUNT(*) FROM agreements g WHERE g.a_id=u.id OR g.b_id=u.id) orders
