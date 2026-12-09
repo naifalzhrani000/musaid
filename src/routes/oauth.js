@@ -49,6 +49,7 @@ route('POST', '/auth/google', async c => {
     if (u) {
       run('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)', key, String(u.id));
     } else {
+      if (c.b.age !== true || c.b.terms !== true) throw err(400, 'يجب تأكيد العمر والموافقة على الشروط');
       // حساب عميل جديد: الاسم من Google، وكلمة مرور عشوائية لا يعرفها أحد، والموافقة على الشروط عند الدخول
       let name = String(p.name || '').trim().slice(0, 60);
       if (name.length < 2) name = String(p.email).split('@')[0].slice(0, 60);
