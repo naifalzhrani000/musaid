@@ -49,7 +49,8 @@ route('POST', '/auth/google', async c => {
     if (u) {
       run('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)', key, String(u.id));
     } else {
-      if (c.b.age !== true || c.b.terms !== true) throw err(400, 'يجب تأكيد العمر والموافقة على الشروط');
+      // لا يُنشأ الحساب قبل موافقة المستخدم: الواجهة تعرض نافذة التأكيد ثم تعيد الطلب
+      if (c.b.age !== true || c.b.terms !== true) return {consent_required: true};
       // حساب عميل جديد: الاسم من Google، وكلمة مرور عشوائية لا يعرفها أحد، والموافقة على الشروط عند الدخول
       let name = String(p.name || '').trim().slice(0, 60);
       if (name.length < 2) name = String(p.email).split('@')[0].slice(0, 60);
@@ -57,6 +58,7 @@ route('POST', '/auth/google', async c => {
       const pass = await hashAsync(crypto.randomBytes(32).toString('hex'));
       const id = Number(run('INSERT INTO users(name,email,pass,city,role,account_type,email_verified) VALUES(?,?,?,?,?,?,?)', name, email, pass, '', 'user', 'client', 1).lastInsertRowid);
       run("UPDATE users SET age_ok=1,terms_version=?,terms_at=datetime('now') WHERE id=?", TERMS_VERSION, id);
+      run('UPDATE users SET marketing_opt_in=?,marketing_opt_in_at=? WHERE id=?', c.b.marketing === true ? 1 : 0, c.b.marketing === true ? new Date().toISOString() : null, id);
       run('INSERT INTO settings(key,value) VALUES(?,?)', key, String(id));
       u = get('SELECT * FROM users WHERE id=?', id);
     }

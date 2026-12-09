@@ -1558,3 +1558,10 @@ body.dchat-mode .dc-cash.dc-cancel{color:#c0392b;border-color:#e6b3ad}
 .ind-sub{color:var(--mu);font-size:12.5px}
 .ind-note{background:var(--ml);border-radius:12px;padding:11px 14px;font-size:13.5px;line-height:1.7;color:var(--t);margin-bottom:16px}
 .ind-note.muted{background:#f4f2fa;color:var(--mu)}
+
+/* نافذة تأكيد العمر والشروط بعد الدخول بجوجل */
+.consent-modal{position:fixed;inset:0;background:rgba(10,8,20,.55);display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px}
+.consent-card{background:#fff;border-radius:16px;padding:20px;max-width:420px;width:100%;display:grid;gap:12px;max-height:90vh;overflow:auto}
+.consent-card h3{margin:0}
+.consent-actions{display:flex;gap:8px}
+.consent-actions .btn{flex:1}
