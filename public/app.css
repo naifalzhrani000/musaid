@@ -1565,3 +1565,11 @@ body.dchat-mode .dc-cash.dc-cancel{color:#c0392b;border-color:#e6b3ad}
 .consent-card h3{margin:0}
 .consent-actions{display:flex;gap:8px}
 .consent-actions .btn{flex:1}
+
+/* بطاقة تقييم الخدمة في الشات */
+.rate-card{background:#fff;border:1px solid #ddd6f3;border-radius:14px;padding:14px;margin:8px 12px;display:grid;gap:10px;text-align:center}
+.rate-stars{display:flex;flex-direction:row-reverse;justify-content:center;gap:4px}
+.rate-stars input{position:absolute;opacity:0;pointer-events:none}
+.rate-stars label{font-size:34px;line-height:1;color:#cfc8e4;cursor:pointer}
+.rate-stars label:hover,.rate-stars label:hover~label,.rate-stars input:checked~label{color:#f5b301}
+.rate-card textarea{min-height:64px}
