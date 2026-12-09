@@ -557,7 +557,35 @@ const d=document.createElement('div');d.id='pb';d.setAttribute('style','position
 d.innerHTML=canPush?'<span style=\"flex:1;min-width:180px;font-size:14px\">فعّل إشعارات الجوال لتصلك الرسائل والطلبات على الشاشة مع رقم أحمر على أيقونة التطبيق.</span><span style=\"display:flex;gap:6px\"><button class=btn id=pbo type=button>تفعيل</button><button class=\"btn alt\" id=pbx type=button>لاحقًا</button></span>':'<span style=\"flex:1;min-width:180px;font-size:14px\">لتصلك إشعارات الجوال على آيفون: من Safari اضغط مشاركة ثم «إضافة إلى الشاشة الرئيسية»، وافتح التطبيق من الأيقونة وفعّل الإشعارات.</span><button class=\"btn alt\" id=pbx type=button>حسنًا</button>';
 document.body.append(d);$('#pbx').onclick=()=>{try{sessionStorage.setItem('pbx','1')}catch{}d.remove()};
 if($('#pbo'))$('#pbo').onclick=async()=>{if(await enablePush())d.remove()}}
-async function enablePush(){try{if(!('serviceWorker' in navigator)||!('PushManager' in window)){toast('متصفحك لا يدعم إشعارات الدفع',1);return false}let p=Notification.permission;if(p==='default')p=await Notification.requestPermission();if(p!=='granted'){toast('لم تُمنح صلاحية الإشعارات',1);return false}const k=(await api('/push/key')).key;if(!k){toast('إشعارات الدفع غير مفعّلة على الخادم',1);return false}await linkPush(k,true);toast('تم تفعيل إشعارات الدفع على هذا الجهاز');return true}catch(x){toast(x.message||'تعذر التفعيل',1);return false}}
+const isIOS=()=>/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+
+async function enablePush(){
+  try{
+    if(isIOS()&&!isStandalone()){
+      toast('على iPhone: اضغط مشاركة ← إضافة إلى الشاشة الرئيسية، ثم افتح الموقع من الأيقونة وفعّل الإشعارات',1);
+      return false;
+    }
+    if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){
+      toast('متصفحك لا يدعم إشعارات الدفع',1);
+      return false;
+    }
+    let p=Notification.permission;
+    if(p==='default')p=await Notification.requestPermission();
+    if(p==='denied'){
+      toast('الإشعارات مرفوضة. فعّلها من إعدادات الجوال للموقع ثم حاول مرة ثانية',1);
+      return false;
+    }
+    if(p!=='granted'){toast('لم تُمنح صلاحية الإشعارات',1);return false}
+    const k=(await api('/push/key')).key;
+    if(!k){toast('إشعارات الدفع غير مفعّلة على الخادم',1);return false}
+    await linkPush(k,true);
+    toast('تم تفعيل إشعارات الدفع على هذا الجهاز');
+    return true;
+  }catch(x){
+    toast(x.message||'تعذر التفعيل',1);
+    return false;
+  }
+}
 
 /* ---- تثبيت التطبيق على الجوال (PWA) ---- */
 function isStandalone(){return (window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true}
