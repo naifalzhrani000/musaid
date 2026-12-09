@@ -868,7 +868,10 @@ const last=(await o(`/direct/${hid}/agreements`,'POST',{amount:100,description:'
 assert.ok((await admin(`/admin/users/${oid}/profile`)).j.user.suspended_until,'خمسة إلغاءات متتالية تُغلق الحساب');
 
 const cashDeal=async(amt)=>{const id=(await o2(`/direct/${hid}/agreements`,'POST',{amount:amt,description:'كاش'})).j.id;assert.equal((await h(`/agreements/${id}/approve`,'POST')).s,200);assert.equal((await o2(`/agreements/${id}/choose-cash`,'POST')).s,200);assert.equal((await h(`/agreements/${id}/cash-received`,'POST')).s,200);return id};
-await cashDeal(100);await cashDeal(100);
+const rdId=await cashDeal(100);await cashDeal(100);
+assert.equal(((await o2(`/direct/${hid}/agreements`)).j.find(x=>x.id===rdId)||{}).status,'completed','استلام الكاش يكمّل الاتفاق فتظهر بطاقة التقييم');
+assert.equal((await o2(`/agreements/${rdId}/rate`,'POST',{stars:5,comment:'خدمة ممتازة'})).s,200,'العميل يقيّم بعد استلام الكاش');
+assert.ok(((await o2(`/providers/${hid}`)).j.reviews||[]).some(x=>x.comment==='خدمة ممتازة'),'التقييم والتعليق يظهران في ملف المتجر');
 assert.equal((await admin(`/admin/users/${hid}/profile`)).j.user.cash_hold,0,'طلبا كاش فقط: لا إيقاف');
 await cashDeal(100);
 assert.equal((await admin(`/admin/users/${hid}/profile`)).j.user.cash_hold,1,'ثلاثة طلبات كاش غير مسددة توقف الحساب');
