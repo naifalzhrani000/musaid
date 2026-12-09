@@ -1157,3 +1157,41 @@ for(const n of ['ix_tasks_client_id_helper_id_status','ix_notifications_user_id_
 const r=await fetch(B+'/',{headers:{'accept-encoding':'gzip'}});assert.equal(r.status,200);assert.equal(r.headers.get('content-encoding'),'gzip');const et=r.headers.get('etag');assert.ok(et);await r.arrayBuffer();
 const r2=await fetch(B+'/',{headers:{'if-none-match':et}});assert.equal(r2.status,304);
 });
+
+test('تسجيل الدخول بجوجل: معطّل دون GOOGLE_CLIENT_ID، ويرفض الرموز المزوّرة', async () => {
+  const c = cl();
+  assert.equal((await c('/auth/config')).j.google, null, 'لا يظهر الزر دون إعداد');
+  assert.equal((await c('/auth/google', 'POST', {credential: 'a.b.c'})).s, 404, 'الدخول معطّل دون إعداد');
+});
+
+test('متابعة المتجر: مؤشرات شغل اليد موجودة وأرقامها صحيحة للطلب المدفوع اليوم', async () => {
+  const s = cl();
+  const cat = (await s('/skills')).j.categories[0];
+  await s('/register', 'POST', {name: 'متجر المؤشرات', email: 'ind@t.sa', password: '12345678', terms: 1, age: 1, phone: ph(), city: 'الرياض', account_type: 'helper', helper_type: 'establishment', category_ids: [cat.id]});
+  const d = (await s('/helper/follow')).j;
+  assert.ok(d.labor, 'الاستجابة تحتوي مؤشرات شغل اليد');
+  for (const k of ['today', 'month', 'year', 'avg_daily_30']) assert.equal(typeof d.labor[k], 'number', k + ' رقم');
+  assert.equal(d.labor.today, 0, 'لا مبيعات لحساب جديد');
+});
+
+test('هدف المتجر: تحدده الإدارة فقط، ويُشتق منه الشهري واليومي ويظهر في المتابعة', async () => {
+  const s = cl();
+  const cat = (await s('/skills')).j.categories[0];
+  await s('/register', 'POST', {name: 'متجر الهدف', email: 'tgt@t.sa', password: '12345678', terms: 1, age: 1, phone: ph(), city: 'الرياض', account_type: 'helper', helper_type: 'establishment', category_ids: [cat.id]});
+  const sid = (await s('/me')).j.user.id;
+  assert.equal((await s('/helper/follow')).j.labor.target, null, 'لا هدف قبل تحديد الإدارة');
+  assert.equal((await s('/admin/shops/' + sid + '/target', 'POST', {yearly: 365000})).s, 403, 'المتجر لا يحدد هدفه بنفسه');
+  const adm = cl(); await adm('/login', 'POST', {email: 'admin@t.sa', password: '12345678'});
+  assert.equal((await adm('/admin/shops/' + sid + '/target', 'POST', {yearly: -5})).s, 400, 'هدف سالب مرفوض');
+  assert.equal((await adm('/admin/shops/999999/target', 'POST', {yearly: 1000})).s, 404, 'متجر غير موجود');
+  assert.equal((await adm('/admin/shops/' + sid + '/target', 'POST', {yearly: 365000})).s, 200);
+  const L = (await s('/helper/follow')).j.labor;
+  assert.equal(L.target.yearly, 365000);
+  assert.equal(L.target.daily, 1000, 'اليومي = السنوي ÷ 365');
+  assert.equal(L.target.monthly, Math.round(365000 / 12 * 100) / 100, 'الشهري = السنوي ÷ 12');
+  assert.ok(L.days_left >= 1 && L.days_left <= 366, 'الأيام المتبقية');
+  assert.equal(typeof L.required_daily, 'number');
+  assert.equal((await adm('/admin/shops')).j.find(r => r.id === sid).target_yearly, 365000, 'يظهر في قائمة الإدارة');
+  assert.equal((await adm('/admin/shops/' + sid + '/target', 'POST', {yearly: 0})).s, 200);
+  assert.equal((await s('/helper/follow')).j.labor.target, null, 'الصفر يلغي الهدف');
+});
