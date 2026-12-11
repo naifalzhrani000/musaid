@@ -141,7 +141,8 @@ const drawUserProfile=async id=>{
   const ps=$('#pSettle');if(ps)ps.onclick=async()=>{if(!confirm('تأكيد أنك استلمت تحويل المساعد للعمولات المستحقة؟ ستُصفَّر مستحقاته.'))return;try{const r=await api('/admin/helpers/'+u.id+'/settle-dues','POST');toast('تم تسجيل سداد '+r.settled+' عمولة');drawUserProfile(id)}catch(x){toast(x.message,1)}};const pa=$('#pAct');if(pa)pa.onclick=async()=>{const act=u.active?0:1;let reason='إعادة التفعيل';if(!act){reason=await askBox({title:'إيقاف الحساب',text:'سيتوقف الحساب عن العمل حتى يُعاد تفعيله.',field:true,label:'سبب الإيقاف (يُسجَّل)',danger:true,ok:'إيقاف الحساب'});if(!reason)return}try{await api('/admin/users/'+u.id+'/active','POST',{active:act,reason});toast('تم');drawUserProfile(id)}catch(x){toast(x.message,1)}};
 };
 const drawUsersPage=async()=>{
-  body().innerHTML=`<h3 class=mg-h>المستخدمون</h3><div class=ord-bar><div class=ord-chips>${USER_FILTERS.map(([k,l])=>`<button class="chip-btn ${usrFilter===k?'on':''}" data-uf="${k}" type=button>${l}</button>`).join('')}</div><div class=ord-tools><input id=mgq type=search placeholder="ابحث بالاسم أو البريد" aria-label="بحث المستخدمين"><button class="btn alt sm" id=usrExp type=button>تصدير CSV</button></div></div><div id=mgl></div>`;
+  body().innerHTML=`<div class=mg-row style="display:block;margin:0 0 14px"><h3 class=mg-h>النسخ الاحتياطي</h3><small>ينزّل نسخة كاملة من قاعدة البيانات. احفظها خارج الاستضافة.</small><div style="margin-top:8px"><button class="btn" id=usrBk type=button>تنزيل نسخة احتياطية</button></div></div><h3 class=mg-h>المستخدمون</h3><div class=ord-bar><div class=ord-chips>${USER_FILTERS.map(([k,l])=>`<button class="chip-btn ${usrFilter===k?'on':''}" data-uf="${k}" type=button>${l}</button>`).join('')}</div><div class=ord-tools><input id=mgq type=search placeholder="ابحث بالاسم أو البريد" aria-label="بحث المستخدمين"><button class="btn alt sm" id=usrExp type=button>تصدير CSV</button></div></div><div id=mgl></div>`;
+  $('#usrBk').onclick=async()=>{try{const r=await fetch('/api/admin/backup',{credentials:'same-origin'});if(!r.ok)throw new Error('تعذّر التنزيل');const blob=await r.blob();const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download='almusaed-backup.db';a.click();URL.revokeObjectURL(u)}catch(x){toast(x.message,1)}};
 
   const load=async()=>{const q=$('#mgq').value.trim();$('#mgl').innerHTML=skel(5);let l=await api('/admin/users?q='+encodeURIComponent(q));
     if(usrFilter==='helpers')l=l.filter(u=>u.account_type==='helper');else if(usrFilter==='clients')l=l.filter(u=>u.account_type!=='helper'&&u.role!=='admin');else if(usrFilter==='suspended')l=l.filter(u=>!u.active);else if(usrFilter==='flagged')l=l.filter(u=>u.flagged);
@@ -202,12 +203,12 @@ const save=async(email,perms)=>{try{await api('/admin/staff','POST',{email,perms
 $('#stf').onsubmit=async e=>{e.preventDefault();const f=e.target;await save(f.email.value.trim(),[...f.querySelectorAll('input[name=p]:checked')].map(x=>x.value))};
 body().querySelectorAll('[data-rm]').forEach(bt=>bt.onclick=async()=>{if(await askBox({title:'إزالة الصلاحيات',text:'سيفقد هذا الموظف كل صلاحياته.',danger:true,ok:'إزالة'}))save(bt.dataset.rm,[])})};
 const drawSystem=async()=>{const v=await api('/admin/settings');const f=(n,l,type='text',extra='')=>`<label>${l}<input name=${n} type=${type} value="${esc(v[n]??'')}" ${extra}></label>`;
-  body().innerHTML=`<h3 class=mg-h>النسخ الاحتياطي</h3><div class=mg-row style="display:block"><small>ينزّل نسخة كاملة من قاعدة البيانات. احفظها خارج الاستضافة.</small><div style="margin-top:8px"><button class="btn" id=sysBk type=button>تنزيل نسخة احتياطية</button></div></div>
+  body().innerHTML=`
   <h3 class=mg-h>حساب المنصة والعمولة</h3><form id=setF class=form>${f('bank_name','اسم البنك')}${f('account_name','اسم الحساب')}${f('iban','الآيبان (SA متبوعة بـ 22 رقمًا)','text','dir=ltr')}${f('commission_grace_days','أيام السماح للعمولة','number','min=0')}
   <h3 class=mg-h>بيانات المؤسسة والدعم</h3>${f('org_name','اسم المؤسسة')}${f('org_cr','رقم السجل التجاري')}${f('support_email','بريد الدعم','email','dir=ltr')}${f('support_phone','جوال الدعم','text','dir=ltr')}${f('support_address','عنوان الدعم')}
   <label>شرط التحكيم<textarea name=dispute_clause rows=2>${esc(v.dispute_clause||'')}</textarea></label><label>قواعد الإلغاء والمخالفات<textarea name=penalty_rules rows=3>${esc(v.penalty_rules||'')}</textarea></label>
   <button class=btn>حفظ الإعدادات</button></form>`;
-  $('#sysBk').onclick=async()=>{try{const r=await fetch('/api/admin/backup',{credentials:'same-origin'});if(!r.ok)throw new Error('تعذّر التنزيل');const blob=await r.blob();const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download='almusaed-backup.db';a.click();URL.revokeObjectURL(u)}catch(x){toast(x.message,1)}};
+  
   $('#setF').onsubmit=sub(async b=>{await api('/admin/settings','POST',b);toast('تم حفظ الإعدادات')});
 };
 
