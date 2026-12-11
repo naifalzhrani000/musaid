@@ -1573,3 +1573,29 @@ body.dchat-mode .dc-cash.dc-cancel{color:#c0392b;border-color:#e6b3ad}
 .rate-stars label{font-size:34px;line-height:1;color:#cfc8e4;cursor:pointer}
 .rate-stars label:hover,.rate-stars label:hover~label,.rate-stars input:checked~label{color:#f5b301}
 .rate-card textarea{min-height:64px}
+
+/* ==========================================================
+   تخطيط الحاسب والابتوب: شريط أقسام ثابت في بداية الصفحة
+   (اليمين في العربي RTL، واليسار في الإنجليزي LTR) والمحتوى بجانبه.
+   الجوال (900px فأقل) لا يتأثر، ولوحة الإدارة (.mg-shell) لها تخطيطها الخاص.
+   ========================================================== */
+@media screen and (min-width:901px){
+  body:not(:has(.mg-shell)){--sbw:260px}
+  body:not(:has(.mg-shell)) #menu.menu-panel,
+  body:not(:has(.mg-shell)) #menu.menu-panel[hidden]{
+    display:flex!important;position:fixed!important;top:64px!important;bottom:0!important;
+    inset-inline-start:0!important;inset-inline-end:auto!important;
+    width:var(--sbw);min-width:0;max-height:none!important;
+    border:0;border-inline-end:1px solid #e9e6f6;border-radius:0;box-shadow:none;
+    padding:12px 10px;z-index:4;overflow-y:auto}
+  body:not(:has(.mg-shell)) #nav #mb,
+  body:not(:has(.mg-shell)) #nav #hav{display:none!important}
+  body:not(:has(.mg-shell)) main{max-width:1100px;margin-inline-start:var(--sbw);margin-inline-end:auto}
+  body:not(:has(.mg-shell)) footer,
+  body:not(:has(.mg-shell)) .foot{margin-inline-start:var(--sbw)}
+}
+
+/* علم اللغة في الهيدر */
+.lang-flag{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border:1px solid #e9e6f6;border-radius:50%;background:#fff;cursor:pointer;overflow:hidden;flex:0 0 auto}
+.lang-flag svg{display:block;width:22px;height:auto;border-radius:2px}
+.lang-flag:focus-visible{outline:2px solid #4b2fb8;outline-offset:2px}
