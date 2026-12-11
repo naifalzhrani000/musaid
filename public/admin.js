@@ -293,6 +293,11 @@ const monHtml=(m)=>{
       </div>
       <div class=sec-h style="margin-top:14px"><h3>آخر الأحداث</h3></div>${evs}
     </section>
+    <section class=panel><div class=sec-h><h3>النسخ الاحتياطي التلقائي</h3></div>
+      <p style="margin:0 0 10px"><small>نسخة تلقائية تُحفظ على الخادم كل 24 ساعة. ينزّل الزر نسخة كاملة الآن، احفظها خارج الاستضافة.</small></p>
+      <div class=mg-row><span>آخر نسخة تلقائية</span><b>${bk}</b></div>
+      <div style="margin-top:10px"><button class="btn" id=homeBk type=button>تنزيل نسخة احتياطية الآن</button></div>
+    </section>
     <section class=panel><div class=sec-h><h3>حالة النظام</h3></div>
       ${lb(S.database==='ok','قاعدة البيانات',S.database==='ok'?'تعمل':'خطأ')}
       ${lb(!!S.last_backup,'آخر نسخة احتياطية',bk)}
@@ -300,7 +305,6 @@ const monHtml=(m)=>{
       ${lb(S.push,'إشعارات الدفع',S.push?'مفعّلة':'غير مفعّلة')}
       <div class=mg-row><span>مدة التشغيل</span><b>${up}</b></div>
       <div class=mg-row><span>حجم القاعدة</span><b>${mb}</b></div>
-      <div class=mg-row><span>النسخ الاحتياطي</span><button class="btn alt sm" id=homeBk type=button>تنزيل نسخة احتياطية</button></div>
     </section>
   </div>`;
 };
