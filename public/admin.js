@@ -300,9 +300,12 @@ const monHtml=(m)=>{
       ${lb(S.push,'إشعارات الدفع',S.push?'مفعّلة':'غير مفعّلة')}
       <div class=mg-row><span>مدة التشغيل</span><b>${up}</b></div>
       <div class=mg-row><span>حجم القاعدة</span><b>${mb}</b></div>
+      <div class=mg-row><span>النسخ الاحتياطي</span><button class="btn alt sm" id=homeBk type=button>تنزيل نسخة احتياطية</button></div>
     </section>
   </div>`;
 };
+const downloadBackup=async b=>{if(b)b.disabled=true;try{const r=await fetch('/api/admin/backup',{credentials:'same-origin'});if(!r.ok)throw new Error('تعذّر التنزيل');const blob=await r.blob();const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download='almusaed-backup.db';a.click();URL.revokeObjectURL(u)}catch(x){toast(x.message,1)}finally{if(b)b.disabled=false}};
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#homeBk');if(b)downloadBackup(b)});
 const drawHome=async()=>{
   const [d,mon]=await Promise.all([api('/admin/dashboard?days='+homeDays),api('/admin/monitor').catch(()=>null)]);const t=d.totals;
   const f=n=>Number(n||0).toLocaleString('en-GB',{maximumFractionDigits:2});
