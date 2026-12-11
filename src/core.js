@@ -8,7 +8,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 const PORT=+process.env.PORT||3000,ADMINS=new Set((process.env.ADMIN_EMAIL||'').split(/[\s,;،]+/).map(s=>s.trim().toLowerCase()).filter(Boolean)),ADMIN=[...ADMINS][0]||'';
-const DB_PATH=process.env.DB_FILE||'data.db',RESTORE_PENDING=DB_PATH+'.restore';
+const DB_PATH=(()=>{const p=process.env.DB_FILE||'data.db';const d=path.dirname(path.resolve(p));if(fs.existsSync(d))return p;console.warn('تحذير: مجلد DB_FILE غير موجود ('+d+')، تم استخدام data.db داخل التطبيق مؤقتًا');return 'data.db'})(),RESTORE_PENDING=DB_PATH+'.restore';
 if(fs.existsSync(RESTORE_PENDING)){for(const x of [DB_PATH+'-wal',DB_PATH+'-shm'])if(fs.existsSync(x))fs.unlinkSync(x);fs.renameSync(RESTORE_PENDING,DB_PATH);console.log('restore: تم تطبيق الاستعادة من نسخة احتياطية')}
 const db=new DatabaseSync(DB_PATH);
 // كاش للاستعلامات المحضّرة: كل نص SQL يُحضَّر مرة واحدة فقط بدل كل طلب (يغطي كل من يستدعي db.prepare مباشرة)
