@@ -40,10 +40,21 @@ export function encryptPayload(p256dh, authSecret, plaintext) {
   return Buffer.concat([salt, rs, Buffer.from([asPublic.length]), asPublic, enc]);
 }
 
+// خدمات الإشعارات المعروفة فقط (حماية من إجبار الخادم على طلب عناوين داخلية/عشوائية)
+const PUSH_HOSTS = ['fcm.googleapis.com', 'push.services.mozilla.com', 'web.push.apple.com', 'push.apple.com', 'notify.windows.com'];
+export function pushEndpointOk(ep) {
+  let u; try { u = new URL(String(ep)); } catch { return false; }
+  if (u.protocol !== 'https:' || u.username || u.password || (u.port && u.port !== '443')) return false;
+  const h = u.hostname.toLowerCase();
+  const extra = String(process.env.PUSH_ALLOWED_HOSTS || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+  return [...PUSH_HOSTS, ...extra].some((a) => h === a || h.endsWith('.' + a));
+}
+
 export async function sendWebPush(sub, plaintext, cfg) {
-  if (!/^https:\/\//.test(sub.endpoint)) throw new Error('endpoint غير آمن');
+  if (!pushEndpointOk(sub.endpoint)) throw new Error('endpoint غير مسموح');
   return fetch(sub.endpoint, {
     method: 'POST',
+    redirect: 'error',
     signal: AbortSignal.timeout(+process.env.EXT_TIMEOUT_MS || 8000),
     headers: {
       Authorization: vapidHeader(sub.endpoint, cfg),

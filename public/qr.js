@@ -145,12 +145,13 @@ function encodeMatrix(text){
   return best;
 }
 
+const attrEsc=v=>String(v).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 function svg(text,opts){
   const o=Object.assign({margin:4,dark:'#120c2e',light:'#ffffff',label:'QR code'},opts||{});
   const mod=encodeMatrix(text),n=mod.length,N=n+o.margin*2;
   let d='';
   for(let y=0;y<n;y++){let x=0;while(x<n){if(mod[y][x]){let s=x;while(x<n&&mod[y][x])x++;d+=`M${s+o.margin} ${y+o.margin}h${x-s}v1h-${x-s}z`}else x++}}
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${N} ${N}" role="img" aria-label="${o.label}" shape-rendering="crispEdges"><rect width="${N}" height="${N}" fill="${o.light}"/><path d="${d}" fill="${o.dark}"/></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${N} ${N}" role="img" aria-label="${attrEsc(o.label)}" shape-rendering="crispEdges"><rect width="${N}" height="${N}" fill="${o.light}"/><path d="${d}" fill="${o.dark}"/></svg>`;
 }
 
 // تخطيط نقطي: نقاط دائرية + أنماط بحث مدوّرة + فراغ في الوسط للشعار (logo = نسبة عرض الفراغ من عرض الرمز).
@@ -185,7 +186,7 @@ function dotsSvg(text,opts){
   const o=Object.assign({dark:'#5331b6',label:'QR code',logo:0.18,logoHref:'',logoView:'0 0 1 1'},opts||{});
   const p=paths(text,{logo:o.logoHref?o.logo:0}),b=p.box,pad=0.5;
   const img=o.logoHref&&b.size?`<svg x="${b.x+pad}" y="${b.y+pad}" width="${b.size-2*pad}" height="${b.size-2*pad}" viewBox="${o.logoView}" preserveAspectRatio="xMidYMid meet"><image href="${o.logoHref}" width="468" height="512"/></svg>`:'';
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${p.n} ${p.n}" role="img" aria-label="${o.label}"><path d="${p.dots}" fill="${o.dark}"/><path d="${p.finders}" fill="${o.dark}" fill-rule="evenodd"/>${img}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${p.n} ${p.n}" role="img" aria-label="${attrEsc(o.label)}"><path d="${p.dots}" fill="${o.dark}"/><path d="${p.finders}" fill="${o.dark}" fill-rule="evenodd"/>${img}</svg>`;
 }
 
 const QR={matrix:encodeMatrix,svg,layout,paths,dotsSvg};
