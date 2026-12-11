@@ -1599,3 +1599,39 @@ body.dchat-mode .dc-cash.dc-cancel{color:#c0392b;border-color:#e6b3ad}
 .lang-flag{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border:1px solid #e9e6f6;border-radius:50%;background:#fff;cursor:pointer;overflow:hidden;flex:0 0 auto}
 .lang-flag svg{display:block;width:22px;height:auto;border-radius:2px}
 .lang-flag:focus-visible{outline:2px solid #4b2fb8;outline-offset:2px}
+
+/* ===== تحسين احترافي للهيدر والقائمة الجانبية على الحاسوب ===== */
+@media screen and (min-width:901px){
+  body:not(:has(.mg-shell)){--sbw:272px;--hdh:68px}
+  /* الشريط العلوي بعرض الصفحة كاملًا */
+  body:not(:has(.mg-shell)) header{background:#fff!important;box-shadow:0 1px 0 #e9e6f6,0 6px 20px -12px rgba(60,40,140,.18)!important}
+  body:not(:has(.mg-shell)) header #nav{max-width:none!important;width:100%;margin:0!important;box-sizing:border-box;height:var(--hdh);min-height:var(--hdh)!important;padding:0 28px!important;background:transparent!important;border:0!important;box-shadow:none!important;display:flex;align-items:center;gap:10px;position:relative}
+  /* الشعار فوق القائمة الجانبية مباشرة */
+  body:not(:has(.mg-shell)) header #nav .logo{position:absolute!important;top:0!important;left:auto!important;inset-inline-start:0;transform:none!important;width:var(--sbw);height:var(--hdh);margin:0!important;display:flex!important;align-items:center;justify-content:center;gap:10px;box-sizing:border-box;border-inline-end:1px solid #e9e6f6;color:#5331b6!important;font-size:20px;font-weight:700;text-decoration:none}
+  body:not(:has(.mg-shell)) header #nav .logo .mark{display:inline-grid!important;place-items:center;width:36px;height:36px;border-radius:11px;background:#5331b6;margin:0}
+  body:not(:has(.mg-shell)) header #nav .logo .mark img{width:22px;height:22px;filter:none;opacity:1}
+  /* أزرار الجهة الأخرى: إشعارات ولغة وحساب */
+  body:not(:has(.mg-shell)) header #nav .hact{margin-inline-start:auto;gap:10px}
+  body:not(:has(.mg-shell)) header #nav .hact .bell,
+  body:not(:has(.mg-shell)) header #nav .lang-flag{width:42px;height:42px;border:1px solid #e9e6f6;border-radius:50%;background:#fff;box-shadow:none;display:inline-grid;place-items:center;transition:background .15s,border-color .15s}
+  body:not(:has(.mg-shell)) header #nav .hact .bell:hover,
+  body:not(:has(.mg-shell)) header #nav .lang-flag:hover{background:#f3f0fd;border-color:#d9d1f6}
+  body:not(:has(.mg-shell)) header #nav .home-av{width:42px;height:42px;font-size:16px;background:#ece8fc;color:#5331b6;border-radius:50%;border:1px solid #d9d1f6}
+  /* القائمة الجانبية */
+  body:not(:has(.mg-shell)) #menu.menu-panel,
+  body:not(:has(.mg-shell)) #menu.menu-panel[hidden]{top:var(--hdh)!important;width:var(--sbw);flex-direction:column;gap:4px;padding:18px 14px;background:#fff;border-inline-end:1px solid #e9e6f6;box-shadow:none}
+  body:not(:has(.mg-shell)) #menu > a{position:relative;display:flex;align-items:center;min-height:46px;padding:0 16px;border-radius:12px;color:#0d0a2c;font-size:15px;font-weight:600;text-decoration:none;transition:background .15s,color .15s}
+  body:not(:has(.mg-shell)) #menu > a:hover{background:#f3f0fd;color:#5331b6}
+  body:not(:has(.mg-shell)) #menu > a.on{background:#ece8fc;color:#5331b6}
+  body:not(:has(.mg-shell)) #menu > a.on::before{content:"";position:absolute;inset-block:10px;inset-inline-start:0;width:4px;border-radius:4px;background:#5331b6}
+  body:not(:has(.mg-shell)) #menu > a[data-act=logout]{color:#c0392b;margin-top:6px}
+  body:not(:has(.mg-shell)) #menu > a[data-act=logout]:hover{background:#fdecec;color:#a52a1f}
+  body:not(:has(.mg-shell)) #menu .menu-legal{margin-top:auto;padding-top:14px;border-top:1px solid #eeeaf8;display:flex;flex-direction:column;gap:2px}
+  body:not(:has(.mg-shell)) #menu .menu-legal a{display:flex;align-items:center;min-height:34px;padding:0 16px;border-radius:10px;font-size:13px;font-weight:500;color:#7a7390;text-decoration:none}
+  body:not(:has(.mg-shell)) #menu .menu-legal a:hover,
+  body:not(:has(.mg-shell)) #menu .menu-legal a.on{background:#f6f4fe;color:#5331b6}
+  /* توسيط المحتوى في المساحة المتبقية بجانب القائمة */
+  body:not(:has(.mg-shell)) main{margin-inline-start:calc(var(--sbw) + max(0px,(100vw - var(--sbw) - 1100px)/2));margin-inline-end:auto}
+  body:not(:has(.mg-shell)) header #nav .hact .hlogin{background:#5331b6!important;color:#fff!important;border:0!important;min-height:42px;padding:0 20px;border-radius:12px;font-weight:600;margin:0}
+  body:not(:has(.mg-shell)) header #nav .hact .hlogin:hover{background:#432697!important}
+}
