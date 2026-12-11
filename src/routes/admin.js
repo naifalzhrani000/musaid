@@ -4,12 +4,12 @@ import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import {route, syncCashHold, matchSections, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, hitOr429, DB_PATH, RESTORE_PENDING, can, helperOf, ensureCommission, cityCoverage, cityOpen, safeLink, vacuumTo, sendMail, hx} from '../core.js';
+import {DB_FALLBACK, route, syncCashHold, matchSections, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, hitOr429, DB_PATH, RESTORE_PENDING, can, helperOf, ensureCommission, cityCoverage, cityOpen, safeLink, vacuumTo, sendMail, hx} from '../core.js';
 import {ASSIST_CITIES} from '../../data.js';
 import {snapshot as perfSnapshot} from '../metrics.js';
 route('GET','/admin/reports',c=>{can(c,'support');const Q={user:'SELECT name t FROM users WHERE id=?'};
 return all("SELECT rp.*,u.name reporter FROM reports rp JOIN users u ON u.id=rp.reporter_id ORDER BY (rp.status='open') DESC,rp.id DESC LIMIT 100").map(r=>({...r,info:get(Q[r.type],r.target_id)?.t}))});
-route('POST','/admin/reports/(\\d+)/resolve',c=>{const a=can(c,'support'),r=get('SELECT * FROM reports WHERE id=?',c.p[0]);if(!r)throw err(404,'غير موجود');const note=str(c.b.note,3,300,'الملاحظة');if(c.b.hide&&r.type==='user'&&a.role!=='admin')throw err(403,'إيقاف الحسابات للمدير فقط');
+route('POST','/admin/reports/(\\d+)/resolve',c=>{const a=can(c,'support'),r=get('SELECT * FROM reports WHERE id=?',c.p[0]);if(!r)throw err(404,'غير موجود');const note=str(c.b.note,3,300,'الملاحظة');if(c.b.hide&&r.type==='user'&&a.role!=='admin')throw err(403,'إيقاف الحسابات للمدير فقط');if(c.b.hide&&r.type==='user'){const tg=get('SELECT role FROM users WHERE id=?',r.target_id);if(tg&&['admin','staff'].includes(tg.role))throw err(403,'لا يمكن إيقاف حساب إداري من البلاغات');}
 if(c.b.hide){if(r.type==='rating')run('UPDATE ratings SET hidden=1 WHERE id=?',r.target_id);if(r.type==='user'&&r.target_id!==a.id){run('UPDATE users SET active=0 WHERE id=?',r.target_id);run('DELETE FROM sessions WHERE user_id=?',r.target_id)}}
 run("UPDATE reports SET status='resolved',note=? WHERE id=?",note,r.id);
 const pub=String(c.b.reply||'').trim().slice(0,500);notify(r.reporter_id,`تم النظر في بلاغك رقم ${r.id}`+(pub?`: ${pub}`:'.'),null);audit(a.id,'report',`${r.id}:${r.type}:${c.b.hide?'hide':'keep'}:${note}`);return{ok:1}});
@@ -17,6 +17,7 @@ route('GET','/admin/stats',c=>{adm(c);const n=s=>get(s).n;return{users:n('SELECT
 route('POST','/admin/rules',c=>{const a=adm(c),p=+c.b.points;if(!Number.isInteger(p)||p<0||!get('SELECT 1 x FROM reward_rules WHERE key=?',c.b.key))throw err(400,'قيمة غير صالحة');
 run('UPDATE reward_rules SET points=? WHERE key=?',p,c.b.key);audit(a.id,'rule',`${c.b.key}=${p}`);return{ok:1}});
 route('POST','/admin/users/(\\d+)/active',c=>{const a=adm(c),why=str(c.b.reason,3,300,'السبب');if(+c.p[0]===a.id)throw err(400,'لا يمكنك تعطيل حسابك');
+const tg=get('SELECT role FROM users WHERE id=?',+c.p[0]);if(!tg)throw err(404,'المستخدم غير موجود');if(!c.b.active&&['admin','staff'].includes(tg.role))throw err(403,'لا يمكن تعطيل حساب إداري من هنا');
 run('UPDATE users SET active=? WHERE id=?',c.b.active?1:0,+c.p[0]);if(!c.b.active)run('DELETE FROM sessions WHERE user_id=?',+c.p[0]);audit(a.id,'user_active',`${c.p[0]}:${c.b.active}:${why}`);return{ok:1}});
 route('POST','/admin/settings',c=>{const a=adm(c),b=c.b,ib=String(b.iban||'').replace(/\s/g,'').toUpperCase(),gd=b.commission_grace_days===''||b.commission_grace_days==null?3:Math.max(0,Math.floor(+b.commission_grace_days||0));if(!/^SA\d{22}$/.test(ib))throw err(400,'رقم الآيبان غير صالح (SA متبوعة بـ 22 رقمًا)');
 const v={bank_name:str(b.bank_name,2,80,'اسم البنك'),account_name:str(b.account_name,2,120,'اسم الحساب'),iban:ib,commission_grace_days:String(gd)};for(const k of ['org_name','org_cr','dispute_clause','penalty_rules','support_email','support_phone','support_address'])if(String(b[k]||'').trim())v[k]=str(b[k],2,3000,k);
@@ -39,11 +40,11 @@ route('POST','/admin/sections/(\\d+)/keywords',c=>{const a=adm(c),cat=get('SELEC
 route('GET','/admin/audit',c=>{adm(c);return all("SELECT a.id,a.action,a.detail,a.at,u.name admin FROM audit_log a LEFT JOIN users u ON u.id=a.admin_id ORDER BY a.id DESC LIMIT 200")});
 route('POST','/admin/users/(\\d+)/role',c=>{const a=adm(c),id=+c.p[0],role=c.b.role;if(!['user','admin'].includes(role))throw err(400,'دور غير صالح');if(id===a.id)throw err(400,'لا يمكنك تغيير دورك بنفسك');if(!get('SELECT 1 x FROM users WHERE id=?',id))throw err(404,'المستخدم غير موجود');
 const why=str(c.b.reason,3,300,'السبب');run('UPDATE users SET role=? WHERE id=?',role,id);audit(a.id,'role',`${id}:${role}:${why}`);return{ok:1}});
-route('POST','/admin/users/(\\d+)/password',c=>{const a=adm(c),id=+c.p[0];if(!get('SELECT 1 x FROM users WHERE id=?',id))throw err(404,'المستخدم غير موجود');const pw=str(c.b.password,8,100,'كلمة المرور'),why=str(c.b.reason,3,300,'السبب');
+route('POST','/admin/users/(\\d+)/password',c=>{const a=adm(c),id=+c.p[0];const tgt=get('SELECT role FROM users WHERE id=?',id);if(!tgt)throw err(404,'المستخدم غير موجود');if(tgt.role==='admin'&&id!==a.id&&String(a.email).toLowerCase()!==String(ADMIN).toLowerCase())throw err(403,'تغيير كلمة مرور مدير آخر لصاحب المنصة فقط');const pw=str(c.b.password,8,100,'كلمة المرور'),why=str(c.b.reason,3,300,'السبب');
 run('UPDATE users SET pass=? WHERE id=?',hash(pw),id);run('DELETE FROM sessions WHERE user_id=?',id);audit(a.id,'password_reset',`${id}:${why}`);notify(id,'تم تغيير كلمة مرورك بواسطة الإدارة، سجّل دخولك بالكلمة الجديدة','#/login');return{ok:1}});
 route('POST','/admin/broadcast',c=>tx(()=>{const a=adm(c),text=str(c.b.text,5,500,'النص'),link=safeLink(c.b.link||'#/');if(!link)throw err(400,'رابط الإشعار يجب أن يبدأ بـ #/');const aud=['all','helpers','clients'].includes(c.b.audience)?c.b.audience:'all';const where=aud==='helpers'?" AND account_type='helper'":aud==='clients'?" AND account_type!='helper'":'';const us=all('SELECT id FROM users WHERE active=1'+where);us.forEach(x=>notify(x.id,text,link));audit(a.id,'broadcast',`${aud}:${us.length}:${text.slice(0,80)}`);return{sent:us.length,audience:aud}}));
 route('GET','/admin/broadcasts',c=>{adm(c);return all("SELECT a.id,a.detail,a.at,u.name admin FROM audit_log a LEFT JOIN users u ON u.id=a.admin_id WHERE a.action='broadcast' ORDER BY a.id DESC LIMIT 100").map(r=>{const [aud,n,...t]=String(r.detail||'').split(':');return{id:r.id,audience:aud,sent:Number(n)||0,text:t.join(':'),at:r.at,admin:r.admin}})});
-route('GET','/admin/backup',c=>{const a=adm(c),f=path.join(os.tmpdir(),`musaed-backup-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.db`);let raw;try{vacuumTo(f);raw=fs.readFileSync(f)}finally{try{fs.unlinkSync(f)}catch{}}audit(a.id,'backup','manual');return{raw,mime:'application/octet-stream'}});
+route('GET','/admin/backup',c=>{const a=adm(c),f=path.join(os.tmpdir(),`musaed-backup-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.db`);let raw;try{vacuumTo(f);raw=fs.readFileSync(f)}finally{try{fs.unlinkSync(f)}catch{}}audit(a.id,'backup','manual');return{raw,mime:'application/octet-stream',noStore:true}});
 route('GET','/admin/skills',c=>{adm(c);return all("SELECT s.id,s.name,s.status,c.name cat,u.name suggested_by,(SELECT GROUP_CONCAT(word,'، ') FROM skill_keywords k WHERE k.skill_id=s.id) keywords FROM skills s JOIN skill_categories c ON c.id=s.category_id LEFT JOIN users u ON u.id=s.suggested_by ORDER BY (s.status='pending') DESC,s.id DESC LIMIT 200")});
 route('POST','/admin/skills/(\\d+)/review',c=>{const a=adm(c),s=get('SELECT * FROM skills WHERE id=?',+c.p[0]);if(!s)throw err(404,'غير موجود');if(s.status!=='pending')throw err(400,'هذه المهارة ليست بانتظار الاعتماد');const d=c.b.decision;
 if(d==='approve'){run("UPDATE skills SET status='approved' WHERE id=?",s.id);run('INSERT OR IGNORE INTO section_keywords(category_id,word) SELECT s.category_id,k.word FROM skill_keywords k JOIN skills s ON s.id=k.skill_id WHERE k.skill_id=?',s.id);audit(a.id,'skill_approve',s.name);if(s.suggested_by)notify(s.suggested_by,`تم اعتماد مهارتك «${s.name}»`,'#/profile');return{ok:1}}
@@ -53,7 +54,15 @@ route('POST','/admin/skills/(\\d+)/keywords',c=>{const a=adm(c),s=get('SELECT id
 
 const RESTORE_PREVIEW=DB_PATH+'.preview';
 const restoreBackupDir=process.env.BACKUP_DIR||path.join(path.dirname(path.resolve(DB_PATH)),'backups');
-const readSqliteFile=(file)=>{const d=new DBX(file);try{const t=new Set(d.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(x=>x.name));if(!t.has('users')||!t.has('agreements')||!t.has('skill_categories'))throw err(400,'الملف ليس نسخة صالحة من قاعدة المنصة');const c=n=>d.prepare('SELECT COUNT(*) n FROM '+n).get().n;return{users:c('users'),agreements:c('agreements')}}finally{d.close()}};
+const readSqliteFile=(file)=>{let d;try{d=new DBX(file)}catch{throw err(400,'الملف تالف أو غير قابل للقراءة')}try{
+const ic=d.prepare('PRAGMA integrity_check').all();if(ic.length!==1||Object.values(ic[0])[0]!=='ok')throw err(400,'الملف تالف: فشل فحص سلامة قاعدة البيانات');
+const t=new Set(d.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(x=>x.name));
+const miss=['users','agreements','skill_categories','settings','sessions','audit_log'].filter(x=>!t.has(x));
+if(miss.length)throw err(400,'الملف ليس نسخة صالحة من قاعدة المنصة (ينقصه: '+miss.join('، ')+')');
+const c=n=>d.prepare('SELECT COUNT(*) n FROM '+n).get().n;
+const admins=d.prepare("SELECT COUNT(*) n FROM users WHERE role='admin'").get().n;
+if(!admins)throw err(400,'النسخة لا تحتوي على حساب مدير، ولن تتمكن من الدخول بعد الاستعادة');
+return{users:c('users'),agreements:c('agreements'),admins}}catch(e){if(e&&e.s)throw e;throw err(400,'الملف تالف أو غير قابل للقراءة')}finally{d.close()}};
 route('POST','/admin/restore/preview',c=>{const a=adm(c);const b64=String(c.b.data||'');if(!b64)throw err(400,'اختر ملف النسخة أولًا');const buf=Buffer.from(b64,'base64');if(buf.length<100||buf.subarray(0,15).toString('latin1')!=='SQLite format 3')throw err(400,'الملف ليس قاعدة بيانات SQLite');
 fs.writeFileSync(RESTORE_PREVIEW,buf);try{const counts=readSqliteFile(RESTORE_PREVIEW);audit(a.id,'restore_preview',`${buf.length} bytes`);return{ok:1,counts}}catch(e){try{fs.unlinkSync(RESTORE_PREVIEW)}catch{}throw e}});
 route('POST','/admin/restore/cancel',c=>{adm(c);try{fs.unlinkSync(RESTORE_PREVIEW)}catch{}try{fs.unlinkSync(RESTORE_PENDING)}catch{}return{ok:1}});
@@ -67,7 +76,7 @@ const ok=await sendMail(m.email,'رد من فريق مُصلح',`<div dir="rtl">
 run("UPDATE contact_messages SET status='replied',reply=?,replied_at=datetime('now'),replied_by=? WHERE id=?",text,a.id,m.id);audit(a.id,'contact_reply',String(m.id));return{ok:1}});
 route('POST','/admin/contact-messages/(\\d+)/delete',c=>{const a=can(c,'support');const m=get('SELECT id FROM contact_messages WHERE id=?',+c.p[0]);if(!m)throw err(404,'غير موجودة');run('DELETE FROM contact_messages WHERE id=?',m.id);audit(a.id,'contact_message_deleted',String(m.id));return{ok:1}});
 
-route('GET','/admin/users',c=>{can(c,'support');const q=String(c.q.q||'').trim().slice(0,80);const like=q?`%${q.replace(/[%_\\]/g,m=>'\\'+m)}%`:'%';return all("SELECT id,name,email,role,account_type,active,flagged,created_at FROM users WHERE (name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\') ORDER BY id DESC LIMIT 200",like,like)});
+route('GET','/admin/users',c=>{const a=can(c,'support');const q=String(c.q.q||'').trim().slice(0,80);if(q.length<3)return[];hitOr429('usr|'+a.id,300);const like=`%${q.replace(/[%_\\]/g,m=>'\\'+m)}%`;return all("SELECT id,name,email,role,account_type,active,flagged,created_at FROM users WHERE (name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\') ORDER BY id DESC LIMIT 50",like,like)});
 route('GET','/admin/categories',c=>{adm(c);return all('SELECT id,name,sort FROM skill_categories ORDER BY sort').map(x=>({...x,words:all('SELECT word FROM section_keywords WHERE category_id=? ORDER BY word',x.id).map(r=>r.word)}))});
 route('POST','/admin/sections/(\\d+)/keywords/remove',c=>{const a=adm(c),cat=get('SELECT id FROM skill_categories WHERE id=?',+c.p[0]);if(!cat)throw err(404,'القسم غير موجود');const w=normAr(String(c.b.word||''));if(!w)throw err(400,'الكلمة غير صالحة');run('DELETE FROM section_keywords WHERE category_id=? AND word=?',cat.id,w);audit(a.id,'keyword_removed',`${cat.id}:${w}`);return{ok:1}});
 
@@ -211,6 +220,7 @@ route('GET','/admin/monitor',c=>{
       uptime_seconds:Math.round(process.uptime()),
       node:process.version,
       last_backup:lastBackup,
+      db_temp:DB_FALLBACK,
       mail:!!process.env.RESEND_API_KEY,
       push:!!process.env.VAPID_PUBLIC_KEY,
     },

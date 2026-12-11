@@ -1,4 +1,4 @@
-import {sendWebPush,vapidProblem,cleanKey,pushFailure} from './push-crypto.js';
+import {sendWebPush,vapidProblem,cleanKey,pushFailure,pushEndpointOk} from './push-crypto.js';
 import {SKILL_SEED, ASSIST_CITIES, CANCEL_REASONS, CATALOG, EXTRA_KEYWORDS, NEW_CATALOG} from '../data.js';
 import {DatabaseSync} from 'node:sqlite';
 import * as SQLITE from 'node:sqlite';
@@ -8,9 +8,13 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 const PORT=+process.env.PORT||3000,ADMINS=new Set((process.env.ADMIN_EMAIL||'').split(/[\s,;،]+/).map(s=>s.trim().toLowerCase()).filter(Boolean)),ADMIN=[...ADMINS][0]||'';
-const DB_PATH=(()=>{const p=process.env.DB_FILE||'data.db';const d=path.dirname(path.resolve(p));if(fs.existsSync(d))return p;console.warn('تحذير: مجلد DB_FILE غير موجود ('+d+')، تم استخدام data.db داخل التطبيق مؤقتًا');return 'data.db'})(),RESTORE_PENDING=DB_PATH+'.restore';
-if(fs.existsSync(RESTORE_PENDING)){for(const x of [DB_PATH+'-wal',DB_PATH+'-shm'])if(fs.existsSync(x))fs.unlinkSync(x);fs.renameSync(RESTORE_PENDING,DB_PATH);console.log('restore: تم تطبيق الاستعادة من نسخة احتياطية')}
+let DB_FALLBACK=false;
+const DB_PATH=(()=>{const p=process.env.DB_FILE||'data.db';const d=path.dirname(path.resolve(p));if(fs.existsSync(d))return p;if(process.env.REQUIRE_PERSISTENT_DB==='1'){console.error('خطأ: مجلد قاعدة البيانات غير موجود ('+d+') والإعداد REQUIRE_PERSISTENT_DB=1 يمنع التشغيل على تخزين مؤقت');process.exit(1)}DB_FALLBACK=true;console.warn('تحذير: مجلد DB_FILE غير موجود ('+d+')، تم استخدام data.db داخل التطبيق مؤقتًا');return 'data.db'})(),RESTORE_PENDING=DB_PATH+'.restore';
+let RESTORED=false;
+if(fs.existsSync(RESTORE_PENDING)){for(const x of [DB_PATH+'-wal',DB_PATH+'-shm'])if(fs.existsSync(x))fs.unlinkSync(x);fs.renameSync(RESTORE_PENDING,DB_PATH);RESTORED=true;console.log('restore: تم تطبيق الاستعادة من نسخة احتياطية')}
 const db=new DatabaseSync(DB_PATH);
+// بعد الاستعادة: إبطال كل الجلسات ورموز الاستعادة والتحقق حتى لا تعود جلسات أُلغيت بعد تاريخ النسخة
+if(RESTORED){for(const t of ['sessions','password_resets','verify_tokens','reset_codes','verify_codes']){try{db.exec('DELETE FROM '+t)}catch{}}console.log('restore: أُبطلت الجلسات والرموز المؤقتة')}
 // كاش للاستعلامات المحضّرة: كل نص SQL يُحضَّر مرة واحدة فقط بدل كل طلب (يغطي كل من يستدعي db.prepare مباشرة)
 {const rawPrepare=db.prepare.bind(db),cache=new Map();db.prepare=sql=>{let s=cache.get(sql);if(s)return s;s=rawPrepare(sql);if(cache.size>=500)cache.clear();cache.set(sql,s);return s}}
 // إعدادات الأداء: synchronous=NORMAL آمن مع WAL (لا تلف في القاعدة، وأسوأ حالة فقدان آخر عمليات عند انقطاع كهرباء الجهاز نفسه). للإبقاء على FULL اضبط DB_SYNCHRONOUS=FULL
@@ -222,7 +226,11 @@ const cleanSections=raw=>{const ids=[...new Set((Array.isArray(raw)?raw:[]).map(
 const saveSections=(uid,ids)=>{run('DELETE FROM user_sections WHERE user_id=?',uid);for(const id of ids)run('INSERT INTO user_sections(user_id,category_id) VALUES(?,?)',uid,id)};
 const sha=s=>crypto.createHash('sha256').update(s).digest('hex');
 // مفتاح HMAC للرموز القصيرة: من APP_SECRET إن وُجد (يُفضّل ألا يُخزَّن مع البيانات)، وإلا مفتاح عشوائي محفوظ في الإعدادات
-let _macKey=null;const macKey=()=>{if(_macKey)return _macKey;if(process.env.APP_SECRET){_macKey=process.env.APP_SECRET;return _macKey}let r=get("SELECT value FROM settings WHERE key='mac_key'");if(!r){run("INSERT OR IGNORE INTO settings(key,value) VALUES('mac_key',?)",crypto.randomBytes(32).toString('hex'));r=get("SELECT value FROM settings WHERE key='mac_key'")}_macKey=r.value;return _macKey};
+let _macKey=null;const macKey=()=>{if(_macKey)return _macKey;if(process.env.APP_SECRET){_macKey=process.env.APP_SECRET;return _macKey}
+  // بلا APP_SECRET: مفتاح عشوائي في الذاكرة فقط، لا يُحفظ في القاعدة كي لا يدخل النسخ الاحتياطية.
+  // أثره: الرموز القصيرة الصادرة قبل إعادة التشغيل تبطل، وهي صالحة 10 دقائق أصلًا.
+  console.warn('تحذير: APP_SECRET غير مضبوط، الرموز القصيرة تستخدم مفتاحًا مؤقتًا في الذاكرة. اضبط APP_SECRET في الاستضافة');
+  _macKey=crypto.randomBytes(32).toString('hex');return _macKey};
 const macOf=s=>crypto.createHmac('sha256',macKey()).update(s).digest('hex');
 const hesc=s=>String(s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const mailTry=async(key,to,subject,html)=>{ // يرجع {ok,transient}: transient=عطل مؤقت يستحق إعادة المحاولة
@@ -237,7 +245,7 @@ const notifyEmail=(uid,subject,text,path)=>{const x=get('SELECT name,email,notif
 const TERMS_VERSION='2026-12';
 const VERIFY_REQUIRED=process.env.EMAIL_VERIFY_REQUIRED!=='0';
 const recentCodes=new Map(); // إعادة الإرسال خلال دقيقتين تعيد نفس الرمز كي لا يُبطَل رمز وصل فعلًا والرد ضاع
-const issueVerify=async(uid,email)=>{const now=Date.now();for(const[k,v]of recentCodes)if(now-v.t>=120000)recentCodes.delete(k);const rc=recentCodes.get(uid);let code;if(rc&&get("SELECT 1 x FROM verify_codes WHERE user_id=? AND attempts<5 AND expires_at>datetime('now')",uid)){code=rc.code}else{code=String(crypto.randomInt(0,10000)).padStart(4,'0');run("INSERT OR REPLACE INTO verify_codes(user_id,code_hash,expires_at,attempts,created_at) VALUES(?,?,datetime('now','+10 minutes'),0,datetime('now'))",uid,macOf(code+':'+uid));recentCodes.set(uid,{code,t:now})}const u=get('SELECT name FROM users WHERE id=?',uid);return sendMail(email,'رمز تفعيل البريد - مُصلح',`<div dir="rtl"><p>أهلًا ${hx(u?u.name:'')}،</p><p>رمز تفعيل بريدك الإلكتروني:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>الرمز صالح لمدة 10 دقائق. إذا لم تطلب ذلك فتجاهل هذه الرسالة.</p></div>`)};
+const issueVerify=async(uid,email)=>{const now=Date.now();for(const[k,v]of recentCodes)if(now-v.t>=120000)recentCodes.delete(k);const rc=recentCodes.get(uid);let code;if(rc&&get("SELECT 1 x FROM verify_codes WHERE user_id=? AND attempts<5 AND expires_at>datetime('now')",uid)){code=rc.code}else{code=String(crypto.randomInt(0,10000)).padStart(4,'0');run("INSERT INTO verify_codes(user_id,code_hash,expires_at,attempts,created_at) VALUES(?,?,datetime('now','+10 minutes'),0,datetime('now')) ON CONFLICT(user_id) DO UPDATE SET code_hash=excluded.code_hash,expires_at=excluded.expires_at,created_at=excluded.created_at,attempts=CASE WHEN datetime(verify_codes.expires_at)>datetime('now') THEN verify_codes.attempts ELSE 0 END",uid,macOf(code+':'+uid));recentCodes.set(uid,{code,t:now})}const u=get('SELECT name FROM users WHERE id=?',uid);return sendMail(email,'رمز تفعيل البريد - مُصلح',`<div dir="rtl"><p>أهلًا ${hx(u?u.name:'')}،</p><p>رمز تفعيل بريدك الإلكتروني:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>الرمز صالح لمدة 10 دقائق. إذا لم تطلب ذلك فتجاهل هذه الرسالة.</p></div>`)};
 const ACT={start:['helper',['helper_chosen'],'in_progress'],complete:['owner',['in_progress'],'completed'],cancel:['owner',['draft','published','negotiating'],'cancelled'],publish:['owner',['draft'],'published'],dispute:['party',['helper_chosen','in_progress'],'disputed']};
 const blocked=(a,b)=>!!get('SELECT 1 x FROM blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)',a,b,b,a);
 // قاعدة الإلغاء: 15 إلغاءً خلال 7 أيام، أو 5 إلغاءات متتالية دون أي طلب مكتمل بينها ← إغلاق 7 أيام
@@ -297,7 +305,7 @@ const cityOpen=city=>{
   return true;
 };
 
-export {pushCfg,pushKeyProblem,pushTest,verified,cityCoverage,cityOpen,CITY_OPEN_PCT,macOf,DB_PATH, notifyEmail, RESTORE_PENDING, route, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, chatUnreadOf, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, PV, TERMS_VERSION, VERIFY_REQUIRED, cleanSections, hesc, issueVerify, own, pledgeBody, resolveSkills, saveSections, saveSpecialties, sendMail, sha, ACT, applyPenalty, blocked, cleanSearch, hx, likeEsc, matchSections, msgMailAt, notifyMessageMail, stripAl, toksOf, hitOr429, can, helperOf, clientOf, ensureCommission, commissionPctFor, COMMISSION_PCT, syncCashHold, safeLink, vacuumTo, backupTo, hashAsync, checkAsync};
+export {pushCfg,pushKeyProblem,pushTest,verified,cityCoverage,cityOpen,CITY_OPEN_PCT,macOf,DB_PATH, DB_FALLBACK, pushEndpointOk, notifyEmail, RESTORE_PENDING, route, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, chatUnreadOf, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, PV, TERMS_VERSION, VERIFY_REQUIRED, cleanSections, hesc, issueVerify, own, pledgeBody, resolveSkills, saveSections, saveSpecialties, sendMail, sha, ACT, applyPenalty, blocked, cleanSearch, hx, likeEsc, matchSections, msgMailAt, notifyMessageMail, stripAl, toksOf, hitOr429, can, helperOf, clientOf, ensureCommission, commissionPctFor, COMMISSION_PCT, syncCashHold, safeLink, vacuumTo, backupTo, hashAsync, checkAsync};
 
 // تنظيف محاولات الدخول القديمة عند التشغيل (الجدول كان ينمو بلا حد)
 try{run('DELETE FROM login_attempts WHERE t<?',Date.now()-864e5)}catch{}

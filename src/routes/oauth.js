@@ -37,9 +37,8 @@ async function verifyGoogle(cred) {
 
 route('GET', '/auth/config', () => ({google: process.env.GOOGLE_CLIENT_ID || null}));
 
-route('POST', '/auth/google', async c => {
-  hitOr429('gg|' + c.ip, 30);
-  const p = await verifyGoogle(c.b.credential);
+// منطق اختيار الحساب بعد التحقق من الرمز: مُصدَّر لاختباره
+export async function resolveGoogleUser(p, body) {
   const key = 'oauth:google:' + p.sub;
   const link = get('SELECT value FROM settings WHERE key=?', key);
   let u = link ? get('SELECT * FROM users WHERE id=?', +link.value) : null;
@@ -47,10 +46,13 @@ route('POST', '/auth/google', async c => {
     const email = String(p.email).toLowerCase();
     u = get('SELECT * FROM users WHERE email=?', email);
     if (u) {
+      // جوجل يثبت ملكية البريد، لكن الحساب المحلي القائم قد يكون أنشأه غيرك ببريدك دون تفعيل:
+      // لا نربطه إلا بعد أن يثبت صاحب الحساب ملكيته (تفعيل البريد)
+      if (!u.email_verified) throw err(403, 'هذا البريد مسجّل بحساب غير مفعّل. استعد كلمة المرور من «نسيت كلمة المرور» ثم فعّل بريدك، وبعدها يعمل الدخول بجوجل');
       run('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)', key, String(u.id));
     } else {
       // لا يُنشأ الحساب قبل موافقة المستخدم: الواجهة تعرض نافذة التأكيد ثم تعيد الطلب
-      if (c.b.age !== true || c.b.terms !== true) return {consent_required: true};
+      if (body.age !== true || body.terms !== true) return {consent_required: true};
       // حساب عميل جديد: الاسم من Google، وكلمة مرور عشوائية لا يعرفها أحد، والموافقة على الشروط عند الدخول
       let name = String(p.name || '').trim().slice(0, 60);
       if (name.length < 2) name = String(p.email).split('@')[0].slice(0, 60);
@@ -58,11 +60,19 @@ route('POST', '/auth/google', async c => {
       const pass = await hashAsync(crypto.randomBytes(32).toString('hex'));
       const id = Number(run('INSERT INTO users(name,email,pass,city,role,account_type,email_verified) VALUES(?,?,?,?,?,?,?)', name, email, pass, '', 'user', 'client', 1).lastInsertRowid);
       run("UPDATE users SET age_ok=1,terms_version=?,terms_at=datetime('now') WHERE id=?", TERMS_VERSION, id);
-      run('UPDATE users SET marketing_opt_in=?,marketing_opt_in_at=? WHERE id=?', c.b.marketing === true ? 1 : 0, c.b.marketing === true ? new Date().toISOString() : null, id);
+      run('UPDATE users SET marketing_opt_in=?,marketing_opt_in_at=? WHERE id=?', body.marketing === true ? 1 : 0, body.marketing === true ? new Date().toISOString() : null, id);
       run('INSERT INTO settings(key,value) VALUES(?,?)', key, String(id));
       u = get('SELECT * FROM users WHERE id=?', id);
     }
   }
+  return u;
+}
+
+route('POST', '/auth/google', async c => {
+  hitOr429('gg|' + c.ip, 30);
+  const p = await verifyGoogle(c.b.credential);
+  const u = await resolveGoogleUser(p, c.b);
+  if (u.consent_required) return u;
   if (!u.active) throw err(403, 'الحساب معطّل');
   startSession(c.res, u.id);
   return {ok: 1};
