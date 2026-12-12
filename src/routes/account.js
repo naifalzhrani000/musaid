@@ -73,7 +73,7 @@ route('POST','/me/avatar',c=>{const u=need(c);const at=own(u,c.b.attachment_id);
 route('POST','/me/cover',c=>{const u=need(c);const at=own(u,c.b.attachment_id);if(!at)throw err(400,'أرفق صورة');const mime=get('SELECT mime FROM attachments WHERE id=?',at).mime;if(!/^image\//.test(mime))throw err(400,'صورة الغلاف يجب أن تكون صورة');run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value','cover:'+u.id,String(at));return{ok:1}});
 route('POST','/me/avatar/delete',c=>{const u=need(c);run('DELETE FROM settings WHERE key=?','avatar:'+u.id);return{ok:1}});
 route('POST','/me/portfolio/(\\d+)/delete',c=>{const u=need(c);run('DELETE FROM portfolio WHERE id=? AND user_id=?',+c.p[0],u.id);return{ok:1}});
-route('POST','/me/delete',c=>tx(()=>{const u=need(c),pw=String(c.b.password||'');if(c.b.confirm!=='حذف')throw err(400,'اكتب كلمة «حذف» للتأكيد');
+route('POST','/me/delete',c=>tx(()=>{const u=need(c,true),pw=String(c.b.password||'');if(c.b.confirm!=='حذف')throw err(400,'اكتب كلمة «حذف» للتأكيد');
 if(!check(pw,get('SELECT pass FROM users WHERE id=?',u.id).pass))throw err(403,'كلمة المرور غير صحيحة');
 if(get("SELECT 1 x FROM agreements WHERE (a_id=? OR b_id=?) AND status NOT IN ('completed','cancelled')",u.id,u.id)||get("SELECT 1 x FROM agreement_commissions WHERE helper_id=? AND status='due'",u.id))throw err(409,'لا يمكن حذف الحساب وعليك اتفاقات أو مهام مفتوحة أو عمولات مستحقة. أكملها أو تواصل مع الدعم أولًا.');
 run('DELETE FROM helper_docs WHERE user_id=?',u.id);run('DELETE FROM portfolio WHERE user_id=?',u.id);run('DELETE FROM settings WHERE key=?','avatar:'+u.id);run('DELETE FROM settings WHERE key=?','cover:'+u.id);run('DELETE FROM user_skills WHERE user_id=?',u.id);run('DELETE FROM sessions WHERE user_id=?',u.id);run('DELETE FROM notifications WHERE user_id=?',u.id);run('DELETE FROM direct_messages WHERE from_id=? OR to_id=?',u.id,u.id);run('DELETE FROM user_sections WHERE user_id=?',u.id);
@@ -93,9 +93,9 @@ const r=get('SELECT code_hash,attempts,datetime(expires_at)>datetime(\'now\') AS
 if(r.code_hash!==macOf(code+':'+u.id)){run('UPDATE reset_codes SET attempts=attempts+1 WHERE user_id=?',u.id);bad()}
 run('DELETE FROM reset_codes WHERE user_id=?',u.id);const tok=crypto.randomBytes(32).toString('hex');run("INSERT INTO password_resets(user_id,token_hash,expires_at) VALUES(?,?,datetime('now','+15 minutes'))",u.id,sha(tok));return{token:tok}});
 route('POST','/verify-email',c=>tx(()=>{const tok=String(c.b.token||'');if(!/^[0-9a-f]{64}$/.test(tok))throw err(400,'الرابط غير صالح أو منتهي');const r=get("SELECT user_id FROM verify_tokens WHERE token_hash=? AND used=0 AND expires_at>datetime('now')",sha(tok));if(!r)throw err(400,'الرابط غير صالح أو منتهي');run('UPDATE users SET email_verified=1 WHERE id=?',r.user_id);run('UPDATE verify_tokens SET used=1 WHERE user_id=?',r.user_id);return{ok:1}}));
-route('POST','/me/marketing',c=>{const u=need(c);const on=!!c.b.enabled;run('UPDATE users SET marketing_opt_in=?,marketing_opt_in_at=? WHERE id=?',on?1:0,on?new Date().toISOString():null,u.id);return{ok:1,marketing:on}});
-route('POST','/me/notify',c=>{const u=need(c);run('UPDATE users SET notify_email=? WHERE id=?',c.b.enabled?1:0,u.id);return{ok:1}});
-route('POST','/me/email',async c=>{const u=need(c),email=String(c.b.email||'').trim().toLowerCase();
+route('POST','/me/marketing',c=>{const u=need(c,true);const on=!!c.b.enabled;run('UPDATE users SET marketing_opt_in=?,marketing_opt_in_at=? WHERE id=?',on?1:0,on?new Date().toISOString():null,u.id);return{ok:1,marketing:on}});
+route('POST','/me/notify',c=>{const u=need(c,true);run('UPDATE users SET notify_email=? WHERE id=?',c.b.enabled?1:0,u.id);return{ok:1}});
+route('POST','/me/email',async c=>{const u=need(c,true),email=String(c.b.email||'').trim().toLowerCase();
 if(!check(String(c.b.password||''),get('SELECT pass FROM users WHERE id=?',u.id).pass))throw err(401,'كلمة المرور غير صحيحة');
 if(!/^[^\s@<>\"'`]+@[^\s@<>\"'`]+\.[^\s@<>\"'`]+$/.test(email))throw err(400,'البريد الإلكتروني غير صالح');
 if(email===u.email)return{ok:1};
@@ -103,16 +103,16 @@ if(get('SELECT 1 x FROM users WHERE email=? AND id!=?',email,u.id))throw err(409
 tx(()=>{run('UPDATE users SET email=?,email_verified=? WHERE id=?',email,VERIFY_REQUIRED?0:1,u.id);run('DELETE FROM sessions WHERE user_id=? AND token!=?',u.id,sha(c.tok||''));run('UPDATE verify_tokens SET used=1 WHERE user_id=?',u.id)});
 const oldEmail=u.email;sendMail(oldEmail,'تم تغيير بريد حسابك - مُصلح','<div dir="rtl"><p>تم تغيير البريد الإلكتروني لحسابك في مُصلح.</p><p>إذا لم تكن أنت من قام بذلك، تواصل مع الدعم فورًا.</p></div>').catch(()=>{});
 const mailed=VERIFY_REQUIRED?await issueVerify(u.id,email):true;return{ok:1,mailed}});
-route('POST','/me/resend-verification',async c=>{const u=need(c);if(u.email_verified)return{ok:1};try{hitOr429('vr|'+u.id,3)}catch{throw err(429,'طلبت الرمز كثيرًا، جرّب لاحقًا')}if(!await issueVerify(u.id,u.email))throw err(503,'تعذّر إرسال البريد الآن، حاول بعد قليل');return{ok:1}});
+route('POST','/me/resend-verification',async c=>{const u=need(c,true);if(u.email_verified)return{ok:1};try{hitOr429('vr|'+u.id,3)}catch{throw err(429,'طلبت الرمز كثيرًا، جرّب لاحقًا')}if(!await issueVerify(u.id,u.email))throw err(503,'تعذّر إرسال البريد الآن، حاول بعد قليل');return{ok:1}});
 route('POST','/reset',c=>tx(()=>{const tok=String(c.b.token||''),pw=str(c.b.password,8,100,'كلمة المرور');if(!/^[0-9a-f]{64}$/.test(tok))throw err(400,'الرابط غير صالح أو منتهي');
 const r=get("SELECT id,user_id FROM password_resets WHERE token_hash=? AND used=0 AND expires_at>datetime('now')",sha(tok));if(!r)throw err(400,'الرابط غير صالح أو منتهي');
 run('UPDATE users SET pass=? WHERE id=?',hash(pw),r.user_id);run('UPDATE password_resets SET used=1 WHERE user_id=?',r.user_id);run('DELETE FROM sessions WHERE user_id=?',r.user_id);audit(r.user_id,'password_reset_self',`user:${r.user_id}`);return{ok:1}}));
-route('POST','/verify-code',c=>{const u=need(c),code=String(c.b.code||'').trim();const bad=()=>{throw err(400,'الرمز غير صحيح أو منتهي، اطلب رمزًا جديدًا')};
+route('POST','/verify-code',c=>{const u=need(c,true),code=String(c.b.code||'').trim();const bad=()=>{throw err(400,'الرمز غير صحيح أو منتهي، اطلب رمزًا جديدًا')};
 if(u.email_verified)return{ok:1};const r=get("SELECT code_hash,attempts,datetime(expires_at)>datetime('now') AS fresh FROM verify_codes WHERE user_id=?",u.id);if(!r||!r.fresh||r.attempts>=5)bad();
 if(r.code_hash!==macOf(code+':'+u.id)){run('UPDATE verify_codes SET attempts=attempts+1 WHERE user_id=?',u.id);bad()}
 run('UPDATE users SET email_verified=1 WHERE id=?',u.id);run('DELETE FROM verify_codes WHERE user_id=?',u.id);run('UPDATE verify_tokens SET used=1 WHERE user_id=?',u.id);return{ok:1}});
 
-route('POST','/me/password',c=>{const u=need(c),cur=String(c.b.current||''),nw=String(c.b.password||'');try{hitOr429('pw|'+u.id,10)}catch{throw err(429,'محاولات كثيرة، جرّب لاحقًا')}
+route('POST','/me/password',c=>{const u=need(c,true),cur=String(c.b.current||''),nw=String(c.b.password||'');try{hitOr429('pw|'+u.id,10)}catch{throw err(429,'محاولات كثيرة، جرّب لاحقًا')}
 if(!check(cur,get('SELECT pass FROM users WHERE id=?',u.id).pass))throw err(401,'كلمة المرور الحالية غير صحيحة');
 if(nw.length<8||nw.length>100)throw err(400,'كلمة المرور الجديدة 8 أحرف على الأقل');if(nw===cur)throw err(400,'اختر كلمة مرور مختلفة عن الحالية');
 run('UPDATE users SET pass=? WHERE id=?',hash(nw),u.id);run('DELETE FROM sessions WHERE user_id=? AND token!=?',u.id,sha(c.tok||''));return{ok:1}});
@@ -129,6 +129,6 @@ route('POST','/me/helper-type-request',c=>{const u=need(c);if(u.account_type!=='
 
 route('GET','/push/key',c=>({key:pushKeyProblem()?null:(pushCfg()?.publicKey||null)}));
 route('POST','/push/subscribe',c=>{const u=need(c),ep=c.b.endpoint,k=c.b.keys||{};if(typeof ep!=='string'||!pushEndpointOk(ep)||ep.length>2000)throw err(400,'اشتراك غير صالح');if(typeof k.p256dh!=='string'||typeof k.auth!=='string'||k.p256dh.length>200||k.auth.length>100)throw err(400,'مفاتيح الاشتراك غير صالحة');run('INSERT INTO push_subscriptions(user_id,endpoint,p256dh,auth) VALUES(?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id,p256dh=excluded.p256dh,auth=excluded.auth',u.id,ep,k.p256dh,k.auth);run('UPDATE users SET push_enabled=1 WHERE id=?',u.id);return{ok:1}});
-route('POST','/push/unsubscribe',c=>{const u=need(c);run('DELETE FROM push_subscriptions WHERE user_id=? AND endpoint=?',u.id,String(c.b.endpoint||''));return{ok:1}});
+route('POST','/push/unsubscribe',c=>{const u=need(c,true);run('DELETE FROM push_subscriptions WHERE user_id=? AND endpoint=?',u.id,String(c.b.endpoint||''));return{ok:1}});
 route('POST','/push/test',async c=>{const u=need(c);return await pushTest(u.id)});
-route('POST','/push/pref',c=>{const u=need(c);run('UPDATE users SET push_enabled=? WHERE id=?',c.b.enabled?1:0,u.id);return{ok:1}});
+route('POST','/push/pref',c=>{const u=need(c,true);run('UPDATE users SET push_enabled=? WHERE id=?',c.b.enabled?1:0,u.id);return{ok:1}});
