@@ -1635,3 +1635,18 @@ body.dchat-mode .dc-cash.dc-cancel{color:#c0392b;border-color:#e6b3ad}
   body:not(:has(.mg-shell)) header #nav .hact .hlogin{background:#5331b6!important;color:#fff!important;border:0!important;min-height:42px;padding:0 20px;border-radius:12px;font-weight:600;margin:0}
   body:not(:has(.mg-shell)) header #nav .hact .hlogin:hover{background:#432697!important}
 }
+
+/* تحسينات الشاشة الرئيسية للعملاء 25+: تباين أعلى وخط أكبر */
+body:has(.home-hero) .home-hero h1{font-size:30px;font-weight:600;color:#130f2e}
+body:has(.home-hero) .home-hero .chip{font-size:16px;font-weight:500;color:#130f2e;background:#e4dff4;border:1px solid #cdc4ea;min-height:60px;padding:14px 14px;border-radius:14px}
+body:has(.home-hero) .home-hero .chip-ic{font-size:20px}
+body:has(.home-hero) .chat-in{background:#e5e0f3;border:1px solid #cdc4ea}
+body:has(.home-hero) .chat-in input::placeholder{color:#5f5874;opacity:1;font-size:16px}
+
+/* إصلاحات شاشة المحادثة والتقييم وكود الخصم */
+body.dchat-mode .dc-disc input{min-height:44px;font-size:16px}
+body.dchat-mode .dc-disc button{min-height:44px;min-width:84px;padding:0 16px;border:0;border-radius:10px;background:var(--g);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+.rate-stars label{color:#8e84b3}
+body.dchat-mode .dc-plus{width:38px;height:38px;min-height:38px;font-size:24px}
+body.dchat-mode,body.dchat-mode #dmsgs,body.dchat-mode .chat-wrap{background-image:none!important;background-color:#fbfaff!important}
+body.dchat-mode .dc-cash{white-space:nowrap}
