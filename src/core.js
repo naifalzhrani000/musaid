@@ -190,8 +190,8 @@ const startSession=(res,uid)=>{const t=crypto.randomBytes(32).toString('hex'),pr
 // مالكو المنصة: كل حساب ببريد من ADMIN_EMAIL (أكثر من بريد مفصول بفاصلة) يصير مديرًا تلقائيًا، بشرط أن يكون البريد موثّقًا برمز التفعيل (ولا يعمل إذا عُطّل التحقق)
 const ownerPromote=u=>{if(u&&ADMINS.size&&VERIFY_REQUIRED&&u.email_verified===1&&u.role!=='admin'&&ADMINS.has(String(u.email).toLowerCase())){run("UPDATE users SET role='admin' WHERE id=?",u.id);audit(u.id,'owner_admin',`user:${u.id}`);u.role='admin'}return u};
 const userOf=t=>ownerPromote(t?get('SELECT u.id,u.name,u.email,u.city,u.role,u.active,u.account_type,u.phone,u.address,u.short_address,u.map_url,u.email_verified,u.notify_email,u.push_enabled,u.perms,u.helper_type,u.cr_number,u.cr_verified FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.exp>? AND u.active=1',sha(t),Date.now()):undefined);
-const need=c=>{if(!c.u)throw err(401,'سجّل الدخول أولًا');return c.u};
-const verified=c=>{const u=need(c);if(!u.email_verified&&VERIFY_REQUIRED)throw err(403,'فعّل بريدك الإلكتروني أولًا');return u};
+const need=(c,allowUnverified=false)=>{if(!c.u)throw err(401,'سجّل الدخول أولًا');if(!allowUnverified&&VERIFY_REQUIRED&&!c.u.email_verified)throw err(403,'فعّل بريدك الإلكتروني أولًا');return c.u};
+const verified=c=>need(c);
 const adm=c=>{if(need(c).role!=='admin')throw err(403,'غير مصرح');return c.u};
 const can=(c,area)=>{const u=need(c);if(u.role==='admin')return u;if(u.role==='staff'&&(u.perms||'').split(',').includes(area))return u;throw err(403,'لا تملك صلاحية لهذا القسم')};
 const str=(v,min,max,n)=>{v=String(v??'').trim();if(v.length<min||v.length>max)throw err(400,`${n}: الطول بين ${min} و${max} حرفًا`);return v};
