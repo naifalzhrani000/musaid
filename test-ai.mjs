@@ -117,7 +117,7 @@ test('المالي: يكشف الفروقات ولا يلمس الأرقام ا�
   await adm('/admin/ai/run','POST',{manager:'finance'});
   const f=(await adm('/admin/ai/findings')).j;
   assert.ok(f.some(x=>x.kind==='missing_commission'&&x.subject_id===g1));
-  assert.ok(f.some(x=>x.kind==='commission_mismatch'&&x.subject_id===g2&&x.evidence.expected===100));
+  assert.ok(f.some(x=>x.kind==='commission_mismatch'&&x.subject_id===g2&&x.evidence.expected===200));
   assert.equal(snap(),before,'لم تتغير أي بيانات مالية');
 });
 
