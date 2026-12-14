@@ -146,7 +146,6 @@ const drawUsersPage=async()=>{
 
   const load=async()=>{const q=$('#mgq').value.trim();$('#mgl').innerHTML=skel(5);let l=await api('/admin/users?q='+encodeURIComponent(q));
     if(usrFilter==='helpers')l=l.filter(u=>u.account_type==='helper');else if(usrFilter==='clients')l=l.filter(u=>u.account_type!=='helper'&&u.role!=='admin');else if(usrFilter==='suspended')l=l.filter(u=>!u.active);else if(usrFilter==='flagged')l=l.filter(u=>u.flagged);
-    if(q.length<3){$('#mgl').innerHTML='<div class=empty>اكتب ثلاثة أحرف على الأقل من الاسم أو البريد للبحث</div>';return}
     $('#mgl').innerHTML=l.length?`<div class=tbl-wrap><table class=tbl><thead><tr><th>الاسم</th><th>البريد</th><th>النوع</th><th>الحالة</th><th></th></tr></thead><tbody>${l.map(u=>`<tr><td><a href="#/manage/user/${u.id}"><b>${esc(u.name)}</b></a>${u.flagged?' <span class=pill-warn>للمراجعة</span>':''}</td><td><small dir=ltr>${esc(u.email)}</small></td><td>${u.role==='admin'?'مدير':u.account_type==='helper'?'مساعد':'عميل'}</td><td>${u.active?'<span class=pill>مفعل</span>':'<span class=pill-warn>موقوف</span>'}</td><td>${isAdmin&&u.id!==me.user.id?`<button class="btn ${u.active?'alt':''} sm" data-id="${u.id}" data-act="${u.active?0:1}" type=button>${u.active?'إيقاف':'تفعيل'}</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<div class=empty>لا توجد نتائج تطابق هذا التصنيف.</div>';
     $('#mgl').querySelectorAll('[data-id]').forEach(bt=>bt.onclick=async()=>{const act=+bt.dataset.act;let reason='إعادة التفعيل';if(!act){reason=await askBox({title:'إيقاف الحساب',text:'سيتوقف الحساب عن العمل حتى يُعاد تفعيله.',field:true,label:'سبب الإيقاف (يُسجَّل)',danger:true,ok:'إيقاف الحساب'});if(!reason)return}try{await api('/admin/users/'+bt.dataset.id+'/active','POST',{active:act,reason});toast('تم');load()}catch(x){toast(x.message,1)}})};
   body().querySelectorAll('[data-uf]').forEach(b=>b.onclick=()=>{usrFilter=b.dataset.uf;drawUsersPage()});
@@ -294,19 +293,14 @@ const monHtml=(m)=>{
       </div>
       <div class=sec-h style="margin-top:14px"><h3>آخر الأحداث</h3></div>${evs}
     </section>
-    <section class=panel><div class=sec-h><h3>النسخ الاحتياطي التلقائي</h3></div>
-      <p style="margin:0 0 10px"><small>نسخة تلقائية تُحفظ على الخادم كل 24 ساعة. ينزّل الزر نسخة كاملة الآن، احفظها خارج الاستضافة.</small></p>
-      <div class=mg-row><span>آخر نسخة تلقائية</span><b>${bk}</b></div>
-      <div style="margin-top:10px"><button class="btn" id=homeBk type=button>تنزيل نسخة احتياطية الآن</button></div>
-    </section>
     <section class=panel><div class=sec-h><h3>حالة النظام</h3></div>
       ${lb(S.database==='ok','قاعدة البيانات',S.database==='ok'?'تعمل':'خطأ')}
-      ${S.db_temp?lb(false,'تخزين البيانات','مؤقت داخل التطبيق'):''}
       ${lb(!!S.last_backup,'آخر نسخة احتياطية',bk)}
       ${lb(S.mail,'البريد الإلكتروني',S.mail?'مفعّل':'غير مفعّل')}
       ${lb(S.push,'إشعارات الدفع',S.push?'مفعّلة':'غير مفعّلة')}
       <div class=mg-row><span>مدة التشغيل</span><b>${up}</b></div>
       <div class=mg-row><span>حجم القاعدة</span><b>${mb}</b></div>
+      <div class=mg-row><span>النسخ الاحتياطي</span><button class="btn alt sm" id=homeBk type=button>تنزيل نسخة احتياطية</button></div>
     </section>
   </div>`;
 };

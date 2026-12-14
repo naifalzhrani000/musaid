@@ -1,4 +1,3 @@
-process.env.PUSH_ALLOWED_HOSTS='push.example,push.test';
 import {spawn} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
 import {writeFileSync,readFileSync,existsSync,mkdirSync} from 'node:fs';
