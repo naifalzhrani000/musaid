@@ -7,7 +7,7 @@ after(()=>srv.kill());
 const cl=()=>{let ck='';return async(p,m='GET',b)=>{const r=await fetch(B+'/api'+p,{method:m,headers:{'content-type':'application/json',cookie:ck},body:b?JSON.stringify(b):undefined});ck=r.headers.get('set-cookie')?.split(';')[0]||ck;return{s:r.status,j:await r.json().catch(()=>({}))}}};
 let ph=0;const phone=()=>'05'+String(60000000+(++ph));
 const db=f=>{const d=new DatabaseSync(DBF);try{return f(d)}finally{d.close()}};
-const reg=async e=>{const c=cl();await c('/register','POST',{name:'مستخدم '+e+' اختبار',email:e+'@t.sa',password:'12345678',terms:1,age:1,phone:phone()});const id=(await c('/me')).j.user.id;db(d=>d.prepare('UPDATE users SET email_verified=1 WHERE id=?').run(id));c.id=id;return c};
+const reg=async e=>{const c=cl();await c('/register','POST',{name:'مستخدم '+e+' اختبار',email:e+'@t.sa',password:'12345678',terms:1,age:1,phone:phone(),city:'جدة'});const id=(await c('/me')).j.user.id;db(d=>d.prepare('UPDATE users SET email_verified=1 WHERE id=?').run(id));c.id=id;return c};
 const agr=(a,b,amount,status,extra={})=>db(d=>{const r=d.prepare("INSERT INTO agreements(a_id,b_id,amount,description,status,created_at,updated_at) VALUES(?,?,?,?,?,datetime('now',?),datetime('now',?))").run(a,b,amount,'اتفاق اختبار',status,extra.created||'-0 days',extra.updated||extra.created||'-0 days');return Number(r.lastInsertRowid)});
 const nots=uid=>db(d=>d.prepare('SELECT text FROM notifications WHERE user_id=?').all(uid));
 const audits=(where='1=1')=>db(d=>d.prepare('SELECT * FROM ai_audit WHERE '+where).all());

@@ -7,7 +7,7 @@ import {existsSync,readdirSync,statSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';import {waitForHealth} from './itest/wait-ready.mjs';
 let DBF;
-const regV=async(c,b)=>{const r=await c('/register','POST',b);if(r.s===200){const d=new DatabaseSync(DBF);d.prepare('UPDATE users SET email_verified=1 WHERE email=?').run(String(b.email).toLowerCase());d.close()}return r};
+const regV=async(c,b)=>{const r=await c('/register','POST',{city:'جدة',...b});if(r.s===200){const d=new DatabaseSync(DBF);d.prepare('UPDATE users SET email_verified=1 WHERE email=?').run(String(b.email).toLowerCase());d.close()}return r};
 let srv;const B='http://localhost:3999';
 before(async()=>{DBF=join(tmpdir(),'t'+Date.now()+'.db');srv=spawn('node',['server.js'],{env:{...process.env,RESEND_API_KEY:'',APP_SECRET:'test-app-secret',REGISTER_PER_HOUR:'1000',PUSH_ALLOWED_HOSTS:'push.example',ASSISTANT_PER_HOUR:'5000',PORT:3999,DB_FILE:DBF,ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'test-token'},stdio:'ignore'});await waitForHealth(3999,srv);{const d=new DatabaseSync(DBF);d.exec("CREATE TRIGGER IF NOT EXISTS test_auto_vet_upd AFTER UPDATE OF account_type ON users WHEN NEW.account_type='helper' BEGIN UPDATE users SET cr_verified=1 WHERE id=NEW.id; END;CREATE TRIGGER IF NOT EXISTS test_auto_vet_ins AFTER INSERT ON users WHEN NEW.account_type='helper' BEGIN UPDATE users SET cr_verified=1 WHERE id=NEW.id; END");d.close()}});
 after(()=>srv.kill());
@@ -317,7 +317,7 @@ assert.equal((await c1('/me')).j.user.email,'se2@t.sa','الجلسة الحال�
 test('حد التسجيل: يُرفض بعد تجاوز العدد المسموح',async()=>{
 const srv=spawn('node',['server.js'],{env:{...process.env,RESEND_API_KEY:'',APP_SECRET:'test-app-secret',REGISTER_PER_HOUR:'2',PORT:3994,DB_FILE:join(tmpdir(),'rl'+Date.now()+'.db'),ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'x'},stdio:'ignore'});
 try{await waitForHealth(3994,srv);
-const post=(email)=>fetch('http://localhost:3994/api/register',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'حد تسجيل',email,password:'12345678',terms:1,age:1,phone:ph()})});
+const post=(email)=>fetch('http://localhost:3994/api/register',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'حد تسجيل',email,password:'12345678',terms:1,age:1,phone:ph(),city:'جدة'})});
 assert.equal((await post('rl1@t.sa')).status,200);assert.equal((await post('rl2@t.sa')).status,200);
 assert.equal((await post('rl3@t.sa')).status,429);
 }finally{srv.kill()}
