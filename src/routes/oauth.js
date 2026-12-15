@@ -47,6 +47,16 @@ route('POST', '/auth/google', async c => {
     const email = String(p.email).toLowerCase();
     u = get('SELECT * FROM users WHERE email=?', email);
     if (u) {
+      // حساب موجود ببريد لم يُوثَّق: قد يكون أنشأه شخص آخر ببريد صاحب Google. صاحب البريد الحقيقي يتسلّمه:
+      // كلمة مرور عشوائية جديدة، وحذف كل جلساته، وتوثيق البريد، فلا يبقى لمن أنشأه أي وصول
+      if (u.email_verified !== 1) {
+        if (!u.active) throw err(403, 'الحساب معطّل');
+        const pass = await hashAsync(crypto.randomBytes(32).toString('hex'));
+        run('UPDATE users SET pass=?, email_verified=1 WHERE id=?', pass, u.id);
+        run('DELETE FROM sessions WHERE user_id=?', u.id);
+        run('INSERT INTO audit_log(admin_id,action,detail) VALUES(?,?,?)', u.id, 'google_claim_unverified', `user:${u.id}`);
+        u = get('SELECT * FROM users WHERE id=?', u.id);
+      }
       run('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)', key, String(u.id));
     } else {
       // لا يُنشأ الحساب قبل موافقة المستخدم: الواجهة تعرض نافذة التأكيد ثم تعيد الطلب

@@ -8,7 +8,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';import {waitForHealth} from './itest/wait-ready.mjs';
 let DBF;
 let srv;const B='http://localhost:3999';
-before(async()=>{DBF=join(tmpdir(),'t'+Date.now()+'.db');srv=spawn('node',['server.js'],{env:{...process.env,RESEND_API_KEY:'',REGISTER_PER_HOUR:'1000',ASSISTANT_PER_HOUR:'5000',PORT:3999,DB_FILE:DBF,ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'test-token'},stdio:'ignore'});await waitForHealth(3999,srv)});
+before(async()=>{DBF=join(tmpdir(),'t'+Date.now()+'.db');srv=spawn('node',['server.js'],{env:{...process.env,RESEND_API_KEY:'',REGISTER_PER_HOUR:'1000',ASSISTANT_PER_HOUR:'5000',PORT:3999,DB_FILE:DBF,ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'test-token',UPLOAD_DAILY_MB:'1'},stdio:'ignore'});await waitForHealth(3999,srv)});
 after(()=>srv.kill());
 const cl=()=>{let ck='';return async(p,m='GET',b)=>{const r=await fetch(B+'/api'+p,{method:m,headers:{'content-type':'application/json',cookie:ck},body:b?JSON.stringify(b):undefined});ck=r.headers.get('set-cookie')?.split(';')[0]||ck;return{s:r.status,j:await r.json().catch(()=>({}))}}};
 let phSeq=0;const ph=()=>'05'+String(70000000+(++phSeq));
@@ -17,6 +17,7 @@ const asHelper=async c=>{const cats=(await c('/skills')).j.categories;const r=aw
 const backdateHelper=e=>{const d=new DatabaseSync(DBF);d.prepare("UPDATE users SET created_at=datetime('now','-40 days') WHERE email=?").run(e);d.close()};
 const vfy=async(c)=>{const id=(await c('/me')).j.user.id;const d=new DatabaseSync(DBF);d.prepare("UPDATE users SET email_verified=1 WHERE id=?").run(id);d.close();};
 const verifyEmail=async(c)=>{const id=(await c('/me')).j.user.id;const d=new DatabaseSync(DBF);d.prepare('UPDATE users SET email_verified=1 WHERE id=?').run(id);d.close();};
+const finishTask=async(aid,h,o)=>{const d=new DatabaseSync(DBF);const amt=d.prepare('SELECT amount FROM agreements WHERE id=?').get(aid).amount;d.close();await h(`/agreements/${aid}/start-task`,'POST');await h(`/agreements/${aid}/arrived`,'POST');await o(`/agreements/${aid}/finish-task`,'POST');return h(`/agreements/${aid}/labor`,'POST',{labor:amt})};
 const payCash=async(id)=>{const d=new DatabaseSync(DBF);const r0=d.prepare("SELECT u.email FROM agreements a JOIN users u ON u.id=CASE WHEN (SELECT account_type FROM users WHERE id=a.a_id)='helper' THEN a.a_id ELSE a.b_id END WHERE a.id=?").get(id);d.close();const hc=cl();await hc('/login','POST',{email:r0.email,password:'12345678'});const r=await hc(`/agreements/${id}/cash-received`,'POST');return r.s};
 test('الحسابات المشتركة للاختبارات اللاحقة',async()=>{const adm=await reg('admin');const o2=await reg('o2');{const d=new DatabaseSync(DBF);d.prepare("UPDATE users SET email_verified=0,role='user' WHERE email='admin@t.sa'").run();d.close()}assert.equal((await adm('/admin/stats')).s,403,'بريد المالك غير الموثّق لا يمنح صلاحية');await verifyEmail(adm);assert.equal((await adm('/admin/stats')).s,200,'بريد المالك الموثّق يصير مديرًا');await verifyEmail(o2);assert.equal((await o2('/admin/stats')).s,403,'غير المالك لا يصير مديرًا ولو وُثّق بريده');});
 test('المالية والمصروفات والنشاط وصلاحيات الإدارة',async()=>{
@@ -65,6 +66,23 @@ const r=(await u('/assistant','POST',{message:'أبي كهربائي يصلح ق
 assert.equal(r.category,'كهرباء');assert.ok(r.reply.length>5);
 const unk=(await u('/assistant','POST',{message:'كيف الطقس اليوم؟'})).j;assert.equal(unk.category,undefined);
 assert.equal((await u('/assistant','POST',{message:'مر'})).s,400);
+});
+test('الموقع والمسافة: حفظ موقع العميل، ترتيب بالأقرب، ولا تُكشف الإحداثيات',async()=>{
+const cats=(await (await cl())('/skills')).j.categories,el=cats.find(x=>x.name==='كهرباء');assert.ok(el);
+const mkH=async(e,lat,lng)=>{const h=await reg(e);assert.equal((await h('/me/account-type','POST',{type:'helper',helper_type:'establishment',category_ids:[el.id]})).s,200);if(lat!=null)assert.equal((await h('/me/location','POST',{lat,lng})).s,200);return (await h('/me')).j.user.id};
+const far=await mkH('geo_far',21.5433,39.1728),near=await mkH('geo_near',24.7200,46.6800),nol=await mkH('geo_none');
+const c=await reg('geo_client');
+const q='أبي كهربائي يصلح قاطع';
+const a=(await c('/assistant','POST',{message:q})).j;assert.equal(a.nearby,false);assert.ok(a.providers.every(p=>p.km==null));
+assert.equal((await c('/me/location','POST',{lat:'x',lng:1})).s,400);assert.equal((await c('/me/location','POST',{lat:91,lng:1})).s,400);
+assert.equal((await c('/me/location','POST',{lat:24.7136,lng:46.6753})).s,200);
+const b=(await c('/assistant','POST',{message:q})).j;assert.equal(b.nearby,true);
+const ix=id=>b.providers.findIndex(p=>p.id===id),pn=b.providers[ix(near)],pf=b.providers[ix(far)];
+assert.ok(pn&&pf&&ix(nol)>=0);assert.ok(pn.km>=0&&pn.km<3,'الأقرب داخل الرياض');assert.ok(pf.km>700&&pf.km<1100,'جدة بعيدة');
+assert.ok(ix(near)<ix(far)&&ix(far)<ix(nol),'الأقرب أولًا ومن بلا موقع أخيرًا');assert.equal(b.providers[ix(nol)].km,null);
+const det=(await c('/providers/'+near)).j;assert.ok(det.km<3);assert.equal(det.lat,undefined);assert.equal(det.lng,undefined);assert.equal(JSON.stringify(b).includes('46.68'),false);
+assert.ok((await c('/me')).j.user.lat!=null);
+assert.equal((await c('/me/location','POST',{clear:1})).s,200);assert.equal((await c('/assistant','POST',{message:q})).j.nearby,false);
 });
 test('الأقسام: للمساعدين فقط، ويُختار القسم عند التسجيل',async()=>{
 const adm=cl();await adm('/login','POST',{email:'admin@t.sa',password:'12345678'});
@@ -200,7 +218,7 @@ assert.match(r.j.error,/تعذّر إرسال البريد/);
 
 test('النسخ الاحتياطي التلقائي: ينشئ نسخًا ويحذف القديم',async()=>{
 const dir=join(tmpdir(),'bk'+Date.now());const dbf=join(tmpdir(),'bkdb'+Date.now()+'.db');
-const srv3=spawn('node',['server.js'],{env:{...process.env,RESEND_API_KEY:'',PORT:3995,DB_FILE:dbf,BACKUP_DIR:dir,BACKUP_EVERY_SECONDS:'60',BACKUP_KEEP:'2',ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'test-token'},stdio:'ignore'});
+const srv3=spawn('node',['server.js'],{env:{...process.env,RESEND_API_KEY:'',PORT:3995,DB_FILE:dbf,BACKUP_DIR:dir,BACKUP_EVERY_SECONDS:'60',BACKUP_KEEP:'2',ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'test-token',UPLOAD_DAILY_MB:'1'},stdio:'ignore'});
 try{
 await waitForHealth(3995,srv3);
 const names=()=>existsSync(dir)?readdirSync(dir).filter(x=>/^backup-.*\.db$/.test(x)):[];
@@ -276,7 +294,7 @@ backdateHelper('cm2@t.sa');
 await h('/profile','POST',{name:'مساعد عمولة',phone:'0500000882'}); await vfy(h);
 const hid=(await h('/me')).j.user.id;
 const aid=(await o(`/direct/${hid}/agreements`,'POST',{amount:200,description:'تركيب نافذة'})).j.id;
-await h(`/agreements/${aid}/approve`,'POST');await h(`/agreements/${aid}/request-completion`,'POST');await o(`/agreements/${aid}/confirm-completion`,'POST');await payCash(aid);
+await h(`/agreements/${aid}/approve`,'POST');await finishTask(aid,h,o);await payCash(aid);
 const forH=(await h(`/direct/${(await o('/me')).j.user.id}/agreements`)).j[0];
 const forO=(await o(`/direct/${hid}/agreements`)).j[0];
 assert.equal(typeof forH.commission,'number','المساعد يرى العمولة');
@@ -292,10 +310,10 @@ backdateHelper('wl2@t.sa');
 await h('/profile','POST',{name:'مساعد محفظة',phone:'0500000772'}); await vfy(h);
 const hid=(await h('/me')).j.user.id;
 const aid=(await o(`/direct/${hid}/agreements`,'POST',{amount:300,description:'تركيب مكيف'})).j.id;
-await h(`/agreements/${aid}/approve`,'POST');await h(`/agreements/${aid}/request-completion`,'POST');await o(`/agreements/${aid}/confirm-completion`,'POST');await payCash(aid);
-const w=(await h('/wallet')).j;assert.equal(w.agr_due,15,'الدفع كاش: العمولة 5% مستحقة على المساعد للمنصة');
+await h(`/agreements/${aid}/approve`,'POST');await finishTask(aid,h,o);await payCash(aid);
+const w=(await h('/wallet')).j;assert.equal(w.agr_due,30,'الدفع كاش: العمولة 10% مستحقة على المساعد للمنصة');
 const dRow=(()=>{const d=new DatabaseSync(DBF);const r=d.prepare('SELECT amount,status FROM agreement_commissions WHERE agreement_id=?').get(aid);d.close();return r})();
-assert.equal(dRow.status,'due');assert.equal(dRow.amount,15,'العمولة 5% من 300');
+assert.equal(dRow.status,'due');assert.equal(dRow.amount,30,'العمولة 10% من 300');
 });
 
 test('رؤوس الأمان: سياسة المحتوى موجودة على الصفحة الرئيسية',async()=>{
@@ -337,7 +355,7 @@ assert.equal((await adm('/admin/restore/cancel','POST')).s,200);
 assert.equal((await adm('/admin/restore/apply','POST',{confirm:'استعادة'})).s,400,'لا تطبيق بعد الإلغاء');
 });
 
-test('استعادة بالرمز: 4 أرقام، محدودة المحاولات، ثم كلمة مرور جديدة',async()=>{
+test('استعادة بالرمز: 6 أرقام، محدودة المحاولات، ثم كلمة مرور جديدة',async()=>{
 const c=await cl();await c('/register','POST',{name:'رمز استعادة',email:'otp1@t.sa',password:'12345678',terms:1,age:1,phone:ph()});
 const uid=(await c('/me')).j.user.id;
 await c('/logout','POST');
@@ -345,32 +363,52 @@ await cl()('/forgot','POST',{email:'otp1@t.sa'});
 const db=new DatabaseSync(DBF);const row=db.prepare('SELECT code_hash FROM reset_codes WHERE user_id=?').get(uid);db.close();
 assert.ok(row,'الرمز محفوظ');
 const sh=s=>createHash('sha256').update(s).digest('hex');
-const code='4821';
+const code='482193';
 const db2=new DatabaseSync(DBF);db2.prepare('UPDATE reset_codes SET code_hash=?,attempts=0 WHERE user_id=?').run(macFor(DBF,code+':'+uid),uid);db2.close();
 const x=cl();
-assert.equal((await x('/reset-code','POST',{email:'otp1@t.sa',code:'0000'})).s,400);
+assert.equal((await x('/reset-code','POST',{email:'otp1@t.sa',code:'000000'})).s,400);
 assert.equal((await x('/reset-code','POST',{email:'otp1@t.sa',code})).s,200,'الرمز الصحيح يعمل');
 const t=(await x('/reset-code','POST',{email:'otp1@t.sa',code})).j;assert.equal(t.s,undefined);
 });
 
-test('الرمز المكوّن من 4 أرقام يُقفل بعد 5 محاولات خاطئة',async()=>{
+test('الرمز المكوّن من 6 أرقام يُقفل بعد 5 محاولات خاطئة',async()=>{
 const c=await cl();await c('/register','POST',{name:'قفل الرمز',email:'lock1@t.sa',password:'12345678',terms:1,age:1,phone:ph()});
 const uid=(await c('/me')).j.user.id;const sh=s=>createHash('sha256').update(s).digest('hex');
-const db=new DatabaseSync(DBF);db.prepare("INSERT OR REPLACE INTO reset_codes(user_id,code_hash,expires_at,attempts) VALUES(?,?,datetime('now','+10 minutes'),0)").run(uid,macFor(DBF,'7777:'+uid));db.close();
+const db=new DatabaseSync(DBF);db.prepare("INSERT OR REPLACE INTO reset_codes(user_id,code_hash,expires_at,attempts) VALUES(?,?,datetime('now','+10 minutes'),0)").run(uid,macFor(DBF,'777731:'+uid));db.close();
 const x=cl();
-for(let i=0;i<5;i++)assert.equal((await x('/reset-code','POST',{email:'lock1@t.sa',code:'0000'})).s,400);
-assert.equal((await x('/reset-code','POST',{email:'lock1@t.sa',code:'7777'})).s,400,'بعد 5 محاولات حتى الرمز الصحيح لا يعمل');
+for(let i=0;i<5;i++)assert.equal((await x('/reset-code','POST',{email:'lock1@t.sa',code:'000000'})).s,400);
+assert.equal((await x('/reset-code','POST',{email:'lock1@t.sa',code:'777731'})).s,400,'بعد 5 محاولات حتى الرمز الصحيح لا يعمل');
+});
+
+test('الرموز الجديدة 6 أرقام، و10 محاولات خاطئة في اليوم تقفل الاستعادة حتى مع رموز جديدة',async()=>{
+const c=await cl();await c('/register','POST',{name:'حد يومي',email:'day1@t.sa',password:'12345678',terms:1,age:1,phone:ph()});
+const uid=(await c('/me')).j.user.id;await c('/logout','POST');
+const x=cl();const setCode=(cd)=>{const d=new DatabaseSync(DBF);d.prepare("INSERT OR REPLACE INTO reset_codes(user_id,code_hash,expires_at,attempts) VALUES(?,?,datetime('now','+10 minutes'),0)").run(uid,macFor(DBF,cd+':'+uid));d.close()};
+for(let i=0;i<10;i++){setCode('246810');assert.equal((await x('/reset-code','POST',{email:'day1@t.sa',code:'111111'})).s,400)}
+setCode('246810');assert.equal((await x('/reset-code','POST',{email:'day1@t.sa',code:'246810'})).s,429,'بعد 10 أخطاء في اليوم حتى الرمز الصحيح يُرفض');
+{const d=new DatabaseSync(DBF);d.prepare('DELETE FROM reset_codes WHERE user_id=?').run(uid);d.close()}
+assert.equal((await cl()('/forgot','POST',{email:'day1@t.sa'})).s,200,'الرد نفسه دائمًا');
+{const d=new DatabaseSync(DBF);const r=d.prepare('SELECT 1 x FROM reset_codes WHERE user_id=?').get(uid);const n=d.prepare('SELECT n FROM login_attempts WHERE k=?').get('otp:reset:'+uid);d.close();assert.equal(r,undefined,'لا يُصدر رمز جديد للحساب المقفل');assert.equal(n.n,10,'العداد محفوظ في القاعدة')}
+const c2=await cl();await c2('/register','POST',{name:'رمز ستة',email:'six1@t.sa',password:'12345678',terms:1,age:1,phone:ph()});await c2('/logout','POST');
+await cl()('/forgot','POST',{email:'six1@t.sa'});
+});
+
+test('حد الرفع اليومي بالحجم لكل مستخدم',async()=>{
+const c=await reg('upcap');const png=n=>'data:image/png;base64,'+Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]),Buffer.alloc(n)]).toString('base64');
+assert.equal((await c('/upload','POST',{data:png(700000)})).s,200,'الملف الأول ضمن الحد');
+assert.equal((await c('/upload','POST',{data:png(700000)})).s,429,'تجاوز الحجم اليومي يُرفض');
+assert.equal((await (await reg('upcap2'))('/upload','POST',{data:png(700000)})).s,200,'الحد لكل مستخدم لا للجميع');
 });
 
 test('تفعيل البريد بالرمز: الرمز الصحيح يفعّل، والخاطئ يُقفل بعد 5 محاولات',async()=>{
 const c=await cl();await c('/register','POST',{name:'تفعيل بالرمز',email:'vc1@t.sa',password:'12345678',terms:1,age:1,phone:ph()});
 const uid=(await c('/me')).j.user.id;const sh=s=>createHash('sha256').update(s).digest('hex');
 const db=new DatabaseSync(DBF);db.prepare('UPDATE users SET email_verified=0 WHERE id=?').run(uid);
-db.prepare("INSERT OR REPLACE INTO verify_codes(user_id,code_hash,expires_at,attempts) VALUES(?,?,datetime('now','+10 minutes'),0)").run(uid,macFor(DBF,'3141:'+uid));db.close();
-for(let i=0;i<5;i++)assert.equal((await c('/verify-code','POST',{code:'0000'})).s,400);
-assert.equal((await c('/verify-code','POST',{code:'3141'})).s,400,'بعد 5 محاولات يُقفل');
+db.prepare("INSERT OR REPLACE INTO verify_codes(user_id,code_hash,expires_at,attempts) VALUES(?,?,datetime('now','+10 minutes'),0)").run(uid,macFor(DBF,'314159:'+uid));db.close();
+for(let i=0;i<5;i++)assert.equal((await c('/verify-code','POST',{code:'000000'})).s,400);
+assert.equal((await c('/verify-code','POST',{code:'314159'})).s,400,'بعد 5 محاولات يُقفل');
 const db2=new DatabaseSync(DBF);db2.prepare("UPDATE verify_codes SET attempts=0 WHERE user_id=?").run(uid);db2.close();
-assert.equal((await c('/verify-code','POST',{code:'3141'})).s,200,'الرمز الصحيح يفعّل');
+assert.equal((await c('/verify-code','POST',{code:'314159'})).s,200,'الرمز الصحيح يفعّل');
 assert.equal((await c('/me')).j.user.email_verified,1);
 });
 
@@ -499,15 +537,16 @@ const before=await commOf();
 const a1=(await o(`/direct/${hid}/agreements`,'POST',{amount:500,description:'اختبار الاستحقاق'})).j.id;
 await h(`/agreements/${a1}/approve`,'POST');
 assert.equal(await commOf(),before,'لا عمولة عند الاعتماد');
-assert.equal((await o(`/agreements/${a1}/request-completion`,'POST')).s,403,'العميل لا يطلب التأكيد');
+assert.equal((await o(`/agreements/${a1}/labor`,'POST',{labor:500})).s,403,'العميل لا يدخل شغل اليد');
 assert.equal((await h(`/agreements/${a1}/confirm-completion`,'POST')).s,403,'المساعد لا يؤكد');
-await h(`/agreements/${a1}/request-completion`,'POST');
-assert.equal(await commOf(),before,'لا عمولة قبل تأكيد العميل');
-await o(`/agreements/${a1}/confirm-completion`,'POST');await payCash(a1);
-assert.equal(await commOf(),before+1,'بلا شهر مجاني: العمولة تُنشأ عند التأكيد والسداد');
+await h(`/agreements/${a1}/start-task`,'POST');await h(`/agreements/${a1}/arrived`,'POST');
+assert.equal(await commOf(),before,'لا عمولة قبل إنهاء العميل وإدخال شغل اليد');
+await o(`/agreements/${a1}/finish-task`,'POST');await h(`/agreements/${a1}/labor`,'POST',{labor:500});await payCash(a1);
+assert.equal(await commOf(),before+1,'العمولة تُنشأ بعد إنهاء العميل وإدخال شغل اليد');
+{const nt=JSON.stringify((await h('/notifications')).j);assert.ok(nt.includes('نسبة المنصة')&&nt.includes(S.iban),'إشعار النسبة يحمل الآيبان المضبوط في إعدادات الإدارة')}
 const d1=new DatabaseSync(DBF);d1.prepare("UPDATE users SET created_at=datetime('now','-40 days') WHERE id=?").run(hid);d1.close();
 const a2=(await o(`/direct/${hid}/agreements`,'POST',{amount:400,description:'اختبار الاعتراض'})).j.id;
-await h(`/agreements/${a2}/approve`,'POST');await h(`/agreements/${a2}/request-completion`,'POST');
+await h(`/agreements/${a2}/approve`,'POST');
 assert.equal((await o(`/agreements/${a2}/dispute`,'POST')).s,200,'الاعتراض يتم');
 assert.equal((await o(`/agreements/${a2}/confirm-completion`,'POST')).s,400,'لا تأكيد بعد الاعتراض');
 assert.equal(await commOf(),before+1,'الاعتراض يمنع عمولة الاتفاق الثاني، والأول فقط مُنشأ');
@@ -526,7 +565,7 @@ await admin('/admin/settings','POST',{bank_name:'بنك',account_name:'مؤسس�
 
 const s1=cl();await s1('/register','POST',{name:'موظف مستقل',email:'dsp4@t.sa',password:'12345678',terms:1,age:1,phone:ph(),city:'جدة'});const sr=await admin('/admin/staff','POST',{email:'dsp4@t.sa',perms:['support']});assert.equal(sr.s,200,'تعيين الموظف المستقل');await s1('/login','POST',{email:'dsp4@t.sa',password:'12345678'});
 const aid=(await o(`/direct/${hid}/agreements`,'POST',{amount:600,description:'نزاع اختبار'})).j.id;
-await h(`/agreements/${aid}/approve`,'POST');await h(`/agreements/${aid}/request-completion`,'POST');await o(`/agreements/${aid}/dispute`,'POST');{const dq=new DatabaseSync(DBF);dq.close();}
+await h(`/agreements/${aid}/approve`,'POST');await o(`/agreements/${aid}/dispute`,'POST');{const dq=new DatabaseSync(DBF);dq.close();}
 const cnt=()=>{const d=new DatabaseSync(DBF);const n=d.prepare('SELECT COUNT(*) n FROM agreement_commissions WHERE agreement_id=? AND amount>0').get(aid).n;d.close();return n};
 assert.equal(cnt(),0,'لا عمولة أثناء النزاع');
 assert.equal((await o(`/admin/disputes/${aid}/decide`,'POST',{decision:'completed',note:'محاولة'})).s,403,'العميل لا يفصل');
@@ -535,7 +574,7 @@ assert.equal((await s1('/admin/disputes/'+aid+'/review','POST',{decision:'comple
 assert.equal((await admin('/admin/disputes/'+aid+'/review','POST',{decision:'completed'})).s,200,'مراجعة من المدير بعد المسؤول الأول');
 assert.equal(cnt(),0,'بلا سداد لا عمولة بعد ثبوت الإنجاز');await payCash(aid);assert.equal(cnt(),1,'ثبت الإنجاز فتُنشأ العمولة مرة واحدة');
 const aid2=(await o(`/direct/${hid}/agreements`,'POST',{amount:300,description:'نزاع بلا إنجاز'})).j.id;
-await h(`/agreements/${aid2}/approve`,'POST');await h(`/agreements/${aid2}/request-completion`,'POST');await o(`/agreements/${aid2}/dispute`,'POST');
+await h(`/agreements/${aid2}/approve`,'POST');await o(`/agreements/${aid2}/dispute`,'POST');
 await s1('/admin/disputes/'+aid2+'/decide','POST',{decision:'not_proven',note:'لم يثبت'});await admin('/admin/disputes/'+aid2+'/review','POST',{decision:'not_proven'});
 const d2=new DatabaseSync(DBF);const st=d2.prepare('SELECT status FROM agreements WHERE id=?').get(aid2).status;const nc=d2.prepare('SELECT COUNT(*) n FROM agreement_commissions WHERE agreement_id=?').get(aid2).n;d2.close();
 assert.equal(st,'closed_disputed');assert.equal(nc,0,'لا عمولة عند عدم الثبوت');
@@ -566,7 +605,7 @@ await h('/profile','POST',{name:'مساعد مهل',phone:'0500007002'}); await 
 const hid=(await h('/me')).j.user.id;
 const admin=cl();await admin('/login','POST',{email:'admin@t.sa',password:'12345678'});
 const aid=(await o(`/direct/${hid}/agreements`,'POST',{amount:250,description:'اختبار المهل'})).j.id;
-await h(`/agreements/${aid}/approve`,'POST');await h(`/agreements/${aid}/request-completion`,'POST');await o(`/agreements/${aid}/dispute`,'POST');
+await h(`/agreements/${aid}/approve`,'POST');await o(`/agreements/${aid}/dispute`,'POST');
 const d=new DatabaseSync(DBF);d.prepare("UPDATE agreements SET disputed_at=datetime('now','-40 days') WHERE id=?").run(aid);d.close();
 const row=(await admin('/admin/disputes')).j.find(x=>x.id===aid);
 assert.ok(row,'النزاع ظاهر');assert.equal(row.overdue,true,'تجاوز المهلة يظهر تلقائيًا');
@@ -593,7 +632,7 @@ assert.ok(!before.peer_phone,'لا تظهر وسيلة التواصل قبل ا�
 await h(`/agreements/${aid}/approve`,'POST');
 const afterApprove=(await o(`/direct/${hid}/agreements`)).j.find(x=>x.id===aid);
 assert.equal(afterApprove.peer_phone,'0500008002','يظهر الرقم بعد الموافقة على الاتفاق');
-await h(`/agreements/${aid}/request-completion`,'POST');await o(`/agreements/${aid}/confirm-completion`,'POST');await payCash(aid);
+await finishTask(aid,h,o);await payCash(aid);
 const st=()=>{const d=new DatabaseSync(DBF);const r=d.prepare('SELECT status,amount FROM agreement_commissions WHERE agreement_id=?').get(aid);d.close();return r};
 assert.equal(st().status,'due','الدفع كاش: العمولة مستحقة حتى يسددها المساعد');
 assert.equal((await o(`/agreements/${aid}/complaint`,'POST')).s,200,'الشكوى بعد الإنجاز');
@@ -631,7 +670,7 @@ await h('/profile','POST',{name:'مساعد فوترة',phone:'0500009402'});
 const hid=(await h('/me')).j.user.id;
 const admin=cl();await admin('/login','POST',{email:'admin@t.sa',password:'12345678'});
 await admin('/admin/settings','POST',{bank_name:'بنك',account_name:'مؤسسة المساعد',iban:'SA0380000000608010167519',commission_percent:2,commission_grace_days:3,org_name:'مؤسسة المساعد',org_cr:'7054975474',dispute_clause:'تحكيم.',support_email:'support@almusaidgroup.shop'});
-const deal=async(amt)=>{const id=(await o(`/direct/${hid}/agreements`,'POST',{amount:amt,description:'فوترة'})).j.id;await h(`/agreements/${id}/approve`,'POST');await h(`/agreements/${id}/request-completion`,'POST');await o(`/agreements/${id}/confirm-completion`,'POST');await payCash(id);return id};
+const deal=async(amt)=>{const id=(await o(`/direct/${hid}/agreements`,'POST',{amount:amt,description:'فوترة'})).j.id;await h(`/agreements/${id}/approve`,'POST');await finishTask(id,h,o);await payCash(id);return id};
 const a2=await deal(1000);
 assert.equal((await admin('/admin/invoicing','POST',{platform_vat_registered:true,platform_vat_number:'312345678901234'})).s,404,'مسار إعدادات الضريبة محذوف');
 assert.equal((await admin('/admin/vat/1/verify','POST',{decision:'approve'})).s,404,'مسار توثيق الرقم الضريبي محذوف');
@@ -711,7 +750,7 @@ const hid=(await h('/me')).j.user.id;
 const aid=(await o(`/direct/${hid}/agreements`,'POST',{amount:1000,description:'اختبار الكاش'})).j.id;
 await h(`/agreements/${aid}/approve`,'POST');
 const det=(await o(`/agreements/${aid}`)).j;
-assert.equal(det.total_amount,1000,'العميل يدفع السعر المتفق عليه فقط');assert.equal(det.helper_net,950,'صافي المساعد بعد 5%');
+assert.equal(det.total_amount,1000,'العميل يدفع السعر المتفق عليه فقط');assert.equal(det.helper_net,900,'صافي المساعد بعد 10%');
 assert.equal((await o(`/agreements/${aid}/record-payment`,'POST')).s,404,'مسار السداد اليدوي محذوف');
 assert.equal((await o(`/agreements/${aid}/cash-received`,'POST')).s,403,'العميل لا يؤكد استلام الكاش بنفسه');assert.equal((await cl()(`/agreements/${aid}/cash-received`,'POST')).s,401,'بلا جلسة مرفوض');
 
@@ -842,6 +881,7 @@ test('بطاقات البحث: اسم المحل كاملًا مع صورته، 
   assert.ok(p1 && p2, 'المحلان ضمن النتائج');
   assert.equal(p1.name, 'مؤسسة النور للسباكة', 'الاسم كاملًا وليس كلمته الأولى');
   assert.equal(p2.name, 'شركة الأمان للسباكة');
+  assert.equal(p1.review.comment, 'تعامل محترف', 'آخر تعليق يظهر في كرت البحث');assert.equal(p1.review.stars, 4);assert.equal(p2.review, null, 'بلا تعليق: لا يظهر شيء');
   assert.equal(p1.avatar, String(at), 'صورة المحل تصل مع النتيجة');
   assert.equal(p2.avatar, null, 'المحل بلا صورة يرجع null');
 
@@ -1197,4 +1237,47 @@ test('هدف المتجر: تحدده الإدارة فقط، ويُشتق من�
   assert.equal((await adm('/admin/shops')).j.find(r => r.id === sid).target_yearly, 365000, 'يظهر في قائمة الإدارة');
   assert.equal((await adm('/admin/shops/' + sid + '/target', 'POST', {yearly: 0})).s, 200);
   assert.equal((await s('/helper/follow')).j.labor.target, null, 'الصفر يلغي الهدف');
+});
+
+test('المهمة: بدء ← وصول ← إنهاء العميل ← شغل اليد يُكمل الاتفاق ويسجّل العمولة',async()=>{
+const cat=(await cl()('/skills')).j.categories.find(c=>c.name==='سباكة').id;
+const o=await cl();await o('/register','POST',{name:'عميل مهمة',email:'tk1@t.sa',password:'12345678',terms:1,age:1,phone:ph(),city:'جدة'});
+await o('/profile','POST',{name:'عميل مهمة',phone:'0500000891'}); await vfy(o);
+const h=await cl();await h('/register','POST',{name:'مساعد مهمة',email:'tk2@t.sa',password:'12345678',terms:1,age:1,phone:ph(),city:'جدة',account_type:'helper',helper_type:'establishment',category_ids:[cat]});
+backdateHelper('tk2@t.sa');
+await h('/profile','POST',{name:'مساعد مهمة',phone:'0500000892'}); await vfy(h);
+const hid=(await h('/me')).j.user.id;
+const cid=(await o('/me')).j.user.id;
+const aid=(await o(`/direct/${hid}/agreements`,'POST',{amount:300,description:'تركيب مكيف'})).j.id;
+await h(`/agreements/${aid}/approve`,'POST');
+const row=()=>{const d=new DatabaseSync(DBF);const r=d.prepare('SELECT status,task_state,platform_fee,labor_amount FROM agreements WHERE id=?').get(aid);d.close();return r};
+assert.equal((await o(`/agreements/${aid}/start-task`,'POST')).s,403,'العميل لا يبدأ المهمة');
+assert.equal((await h(`/agreements/${aid}/start-task`,'POST')).s,200,'المساعد يبدأ المهمة');
+assert.equal(row().task_state,'started');
+assert.equal((await h(`/agreements/${aid}/arrived`,'POST')).s,200,'المساعد يؤكد الوصول');
+{const d=new DatabaseSync(DBF);const m=d.prepare("SELECT body FROM direct_messages WHERE from_id=? AND to_id=? ORDER BY id DESC LIMIT 1").get(hid,cid);d.close();assert.ok(m&&m.body.includes('0500000892'),'العميل يرى رقم الفني');}
+assert.equal((await h(`/agreements/${aid}/finish-task`,'POST')).s,403,'المساعد لا ينهي المهمة');
+assert.equal((await o(`/agreements/${aid}/finish-task`,'POST')).s,200,'العميل ينهي المهمة');
+assert.equal((await h(`/agreements/${aid}/labor`,'POST',{labor:0})).s,400,'قيمة شغل اليد يجب أن تكون صحيحة');
+const r=await h(`/agreements/${aid}/labor`,'POST',{labor:300});
+assert.equal(r.s,200);assert.equal(r.j.fee,30,'العمولة 10% من شغل اليد');
+assert.equal(row().status,'completed','الاتفاق يصبح مكتملًا');
+const cm=(()=>{const d=new DatabaseSync(DBF);const x=d.prepare('SELECT amount,status,helper_id FROM agreement_commissions WHERE agreement_id=?').get(aid);d.close();return x})();
+assert.equal(cm.amount,30);assert.equal(cm.status,'due');assert.equal(cm.helper_id,hid);
+assert.equal((await h(`/agreements/${aid}/labor`,'POST',{labor:300})).s,400,'لا يُدخل شغل اليد مرتين');
+});
+
+test('الإدارة: تحويل عميل إلى مقدم خدمة والعكس، مع التحقق من البيانات',async()=>{
+const admin=cl();await admin('/login','POST',{email:'admin@t.sa',password:'12345678'});
+const o=await cl();await o('/register','POST',{name:'عميل تحويل',email:'ct1@t.sa',password:'12345678',terms:1,age:1,phone:ph(),city:'جدة'});
+await o('/profile','POST',{name:'عميل تحويل',phone:'0500000895'}); await vfy(o);
+const uid=(await o('/me')).j.user.id;
+const cat=(await cl()('/skills')).j.categories.find(c=>c.name==='سباكة').id;
+const row=()=>{const d=new DatabaseSync(DBF);const r=d.prepare('SELECT account_type,helper_type FROM users WHERE id=?').get(uid);const n=d.prepare('SELECT COUNT(*) n FROM user_sections WHERE user_id=?').get(uid).n;d.close();return {...r,sections:n}};
+assert.equal((await admin('/admin/users/'+uid+'/account-type','POST',{account_type:'helper',category_ids:[cat]})).s,400,'يجب اختيار نوع المقدم');
+assert.equal((await admin('/admin/users/'+uid+'/account-type','POST',{account_type:'helper',helper_type:'company',category_ids:[]})).s,400,'يجب اختيار قسم للمقدم');
+assert.equal((await admin('/admin/users/'+uid+'/account-type','POST',{account_type:'helper',helper_type:'company',category_ids:[cat]})).s,200,'التحويل إلى مقدم');
+assert.deepEqual(row(),{account_type:'helper',helper_type:'company',sections:1});
+assert.equal((await admin('/admin/users/'+uid+'/account-type','POST',{account_type:'client'})).s,200,'التحويل إلى عميل');
+assert.deepEqual(row(),{account_type:'client',helper_type:'',sections:0});
 });

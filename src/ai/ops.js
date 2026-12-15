@@ -43,7 +43,7 @@ export const rules={
   }},
 
   cash_dues_warning:{title:'تنبيه المساعدين قبل إيقاف حساب الكاش',interval:1440,params:{warn_at:2},run(c){
-    for(const r of c.all("SELECT ac.helper_id h,COUNT(*) n,SUM(ac.amount) s FROM agreement_commissions ac JOIN agreements a ON a.id=ac.agreement_id WHERE ac.status='due' AND a.paid_via='cash' GROUP BY ac.helper_id HAVING n>=? LIMIT 200",c.params.warn_at))
+    for(const r of c.all("SELECT ac.helper_id h,COUNT(*) n,SUM(ac.amount) s FROM agreement_commissions ac JOIN agreements a ON a.id=ac.agreement_id WHERE ac.status='due' AND (a.paid_via='cash' OR a.task_state='done') GROUP BY ac.helper_id HAVING n>=? LIMIT 200",c.params.warn_at))
       c.act('send_notice',{user_id:r.h,text:`لديك ${r.n} طلبات كاش لم تُسدَّد عمولاتها (${Math.round(r.s*100)/100} ريال). عند 3 طلبات يُوقف الحساب مؤقتًا حتى السداد.`,link:'#/profile'},{key:'cashwarn:'+r.h+':'+r.n,cooldownDays:7,reason:'عمولات كاش مستحقة',refs:'helper:'+r.h});
   }}
 };

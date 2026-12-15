@@ -5,7 +5,7 @@ import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import {hashAsync, checkAsync, pushTest, pushCfg, pushKeyProblem, macOf, route, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, chatUnreadOf, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, PV, TERMS_VERSION, VERIFY_REQUIRED, cleanSections, hesc, issueVerify, own, pledgeBody, resolveSkills, saveSections, saveSpecialties, sendMail, sha, hitOr429, hx} from '../core.js';
+import {hashAsync, checkAsync, pushTest, pushCfg, pushKeyProblem, macOf, route, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, chatUnreadOf, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, PV, TERMS_VERSION, VERIFY_REQUIRED, cleanSections, hesc, issueVerify, own, pledgeBody, resolveSkills, saveSections, saveSpecialties, sendMail, sha, hitOr429, hx, otpCode, otpLocked, otpFail} from '../core.js';
 
 const normPhoneInput=v=>String(v||'').replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-0x660)).replace(/[۰-۹]/g,d=>String(d.charCodeAt(0)-0x6f0)).replace(/[\s-]/g,'');
 const checkPhone=v=>{const p=normPhoneInput(v);if(!/^\d+$/.test(p))throw err(400,'رقم الجوال يجب أن يحتوي على أرقام فقط');if(p.length!==10)throw err(400,'رقم الجوال يجب أن يكون 10 أرقام بالضبط');if(!p.startsWith('05'))throw err(400,'رقم الجوال يجب أن يبدأ بـ 05');return p};
@@ -28,6 +28,10 @@ run('UPDATE login_attempts SET n=MAX(0,n-1) WHERE k=?',ipK); // نجح الدخ�
 if(!u.active)throw err(403,'الحساب معطّل');run('DELETE FROM login_attempts WHERE k=?',k);startSession(c.res,u.id);return{ok:1}});
 route('POST','/logout',c=>{run('DELETE FROM sessions WHERE token=?',sha(c.tok||''));return{ok:1}});
 route('GET','/me',c=>c.u?{user:c.u,unread:get('SELECT COUNT(*) n FROM notifications WHERE user_id=? AND read=0',c.u.id).n,chatUnread:chatUnreadOf(c.u.id)}:{user:null});
+route('POST','/me/location',c=>{const u=need(c);if(c.b.clear){run('UPDATE users SET lat=NULL,lng=NULL WHERE id=?',u.id);if(u.account_type==='helper')run('UPDATE users SET map_url=NULL WHERE id=?',u.id);return{ok:1,cleared:1}}
+const lat=Number(c.b.lat),lng=Number(c.b.lng);if(!Number.isFinite(lat)||!Number.isFinite(lng)||lat<-90||lat>90||lng<-180||lng>180)throw err(400,'إحداثيات الموقع غير صالحة');
+const la=Math.round(lat*1e5)/1e5,ln=Math.round(lng*1e5)/1e5;run('UPDATE users SET lat=?,lng=? WHERE id=?',la,ln,u.id);
+if(u.account_type==='helper')run('UPDATE users SET map_url=? WHERE id=?','https://www.google.com/maps?q='+la+','+ln,u.id);return{ok:1,lat:la,lng:ln}});
 route('POST','/profile',c=>{const u=need(c),ph=String(c.b.phone||'').replace(/[\s-]/g,'');
 let phone=null;if(normPhoneInput(ph)){phone=checkPhone(ph)}
 const ad=str(c.b.address||'',0,200,'العنوان');
@@ -82,14 +86,15 @@ run("UPDATE users SET name='مستخدم محذوف',email='deleted-'||id||'@del
 audit(u.id,'account_delete',`user:${u.id}`);return{ok:1}}));
 route('POST','/forgot',async c=>{const email=String(c.b.email||'').trim().toLowerCase();const u=email?get('SELECT id,name,email FROM users WHERE email=? AND active=1',email):null;
 try{hitOr429('fgip|'+(c.ip||'x'),10)}catch{throw err(429,'محاولات كثيرة، حاول بعد قليل')}
-let allowed=false;if(u){try{hitOr429('fg|'+u.id,3);allowed=true}catch{}}
-if(allowed){const code=String(crypto.randomInt(0,10000)).padStart(4,'0');run("INSERT OR REPLACE INTO reset_codes(user_id,code_hash,expires_at,attempts,created_at) VALUES(?,?,datetime('now','+10 minutes'),0,datetime('now'))",u.id,macOf(code+':'+u.id));
+let allowed=false;if(u&&!otpLocked('reset',u.id)){try{hitOr429('fg|'+u.id,3);allowed=true}catch{}}
+if(allowed){const code=otpCode();run("INSERT OR REPLACE INTO reset_codes(user_id,code_hash,expires_at,attempts,created_at) VALUES(?,?,datetime('now','+10 minutes'),0,datetime('now'))",u.id,macOf(code+':'+u.id));
 sendMail(u.email,'رمز استعادة كلمة المرور - مُصلح',`<div dir="rtl"><p>أهلًا ${hx(u.name)}،</p><p>رمز استعادة كلمة المرور:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>الرمز صالح لمدة 10 دقائق، ويُستخدم مرة واحدة. إذا لم تطلب ذلك فتجاهل هذه الرسالة.</p></div>`).catch(()=>{})}
 return{ok:1}});
 route('POST','/reset-code',c=>{const email=String(c.b.email||'').trim().toLowerCase(),code=String(c.b.code||'').trim();const bad=()=>{throw err(400,'الرمز غير صحيح أو منتهي، اطلب رمزًا جديدًا')};
 const u=email?get('SELECT id FROM users WHERE email=? AND active=1',email):null;if(!u)bad();
-const r=get('SELECT code_hash,attempts,datetime(expires_at)>datetime(\'now\') AS fresh FROM reset_codes WHERE user_id=?',u.id);if(!r||!r.fresh||r.attempts>=5)bad();
-if(r.code_hash!==macOf(code+':'+u.id)){run('UPDATE reset_codes SET attempts=attempts+1 WHERE user_id=?',u.id);bad()}
+const r=get('SELECT code_hash,attempts,datetime(expires_at)>datetime(\'now\') AS fresh FROM reset_codes WHERE user_id=?',u.id);if(otpLocked('reset',u.id))throw err(429,'محاولات خاطئة كثيرة اليوم، حاول بعد 24 ساعة');
+if(!r||!r.fresh||r.attempts>=5)bad();
+if(r.code_hash!==macOf(code+':'+u.id)){run('UPDATE reset_codes SET attempts=attempts+1 WHERE user_id=?',u.id);if(otpFail('reset',u.id)){run('DELETE FROM reset_codes WHERE user_id=?',u.id);const m=get('SELECT email FROM users WHERE id=?',u.id);if(m)sendMail(m.email,'محاولات استعادة كثيرة - مُصلح','<div dir="rtl"><p>أُدخل رمز استعادة كلمة المرور لحسابك خطأً عدة مرات اليوم، فأوقفنا الاستعادة 24 ساعة.</p><p>إذا لم تكن أنت، فحسابك ما زال آمنًا، ولا حاجة لأي إجراء.</p></div>').catch(()=>{})}bad()}
 run('DELETE FROM reset_codes WHERE user_id=?',u.id);const tok=crypto.randomBytes(32).toString('hex');run("INSERT INTO password_resets(user_id,token_hash,expires_at) VALUES(?,?,datetime('now','+15 minutes'))",u.id,sha(tok));return{token:tok}});
 route('POST','/verify-email',c=>tx(()=>{const tok=String(c.b.token||'');if(!/^[0-9a-f]{64}$/.test(tok))throw err(400,'الرابط غير صالح أو منتهي');const r=get("SELECT user_id FROM verify_tokens WHERE token_hash=? AND used=0 AND expires_at>datetime('now')",sha(tok));if(!r)throw err(400,'الرابط غير صالح أو منتهي');run('UPDATE users SET email_verified=1 WHERE id=?',r.user_id);run('UPDATE verify_tokens SET used=1 WHERE user_id=?',r.user_id);return{ok:1}}));
 route('POST','/me/marketing',c=>{const u=need(c);const on=!!c.b.enabled;run('UPDATE users SET marketing_opt_in=?,marketing_opt_in_at=? WHERE id=?',on?1:0,on?new Date().toISOString():null,u.id);return{ok:1,marketing:on}});
@@ -102,13 +107,13 @@ if(get('SELECT 1 x FROM users WHERE email=? AND id!=?',email,u.id))throw err(409
 tx(()=>{run('UPDATE users SET email=?,email_verified=? WHERE id=?',email,VERIFY_REQUIRED?0:1,u.id);run('DELETE FROM sessions WHERE user_id=? AND token!=?',u.id,sha(c.tok||''));run('UPDATE verify_tokens SET used=1 WHERE user_id=?',u.id)});
 const oldEmail=u.email;sendMail(oldEmail,'تم تغيير بريد حسابك - مُصلح','<div dir="rtl"><p>تم تغيير البريد الإلكتروني لحسابك في مُصلح.</p><p>إذا لم تكن أنت من قام بذلك، تواصل مع الدعم فورًا.</p></div>').catch(()=>{});
 const mailed=VERIFY_REQUIRED?await issueVerify(u.id,email):true;return{ok:1,mailed}});
-route('POST','/me/resend-verification',async c=>{const u=need(c);if(u.email_verified)return{ok:1};try{hitOr429('vr|'+u.id,3)}catch{throw err(429,'طلبت الرمز كثيرًا، جرّب لاحقًا')}if(!await issueVerify(u.id,u.email))throw err(503,'تعذّر إرسال البريد الآن، حاول بعد قليل');return{ok:1}});
+route('POST','/me/resend-verification',async c=>{const u=need(c);if(u.email_verified)return{ok:1};if(otpLocked('verify',u.id))throw err(429,'محاولات خاطئة كثيرة اليوم، حاول بعد 24 ساعة');try{hitOr429('vr|'+u.id,3)}catch{throw err(429,'طلبت الرمز كثيرًا، جرّب لاحقًا')}if(!await issueVerify(u.id,u.email))throw err(503,'تعذّر إرسال البريد الآن، حاول بعد قليل');return{ok:1}});
 route('POST','/reset',c=>tx(()=>{const tok=String(c.b.token||''),pw=str(c.b.password,8,100,'كلمة المرور');if(!/^[0-9a-f]{64}$/.test(tok))throw err(400,'الرابط غير صالح أو منتهي');
 const r=get("SELECT id,user_id FROM password_resets WHERE token_hash=? AND used=0 AND expires_at>datetime('now')",sha(tok));if(!r)throw err(400,'الرابط غير صالح أو منتهي');
 run('UPDATE users SET pass=? WHERE id=?',hash(pw),r.user_id);run('UPDATE password_resets SET used=1 WHERE user_id=?',r.user_id);run('DELETE FROM sessions WHERE user_id=?',r.user_id);audit(r.user_id,'password_reset_self',`user:${r.user_id}`);return{ok:1}}));
 route('POST','/verify-code',c=>{const u=need(c),code=String(c.b.code||'').trim();const bad=()=>{throw err(400,'الرمز غير صحيح أو منتهي، اطلب رمزًا جديدًا')};
-if(u.email_verified)return{ok:1};const r=get("SELECT code_hash,attempts,datetime(expires_at)>datetime('now') AS fresh FROM verify_codes WHERE user_id=?",u.id);if(!r||!r.fresh||r.attempts>=5)bad();
-if(r.code_hash!==macOf(code+':'+u.id)){run('UPDATE verify_codes SET attempts=attempts+1 WHERE user_id=?',u.id);bad()}
+if(u.email_verified)return{ok:1};if(otpLocked('verify',u.id))throw err(429,'محاولات خاطئة كثيرة اليوم، حاول بعد 24 ساعة');const r=get("SELECT code_hash,attempts,datetime(expires_at)>datetime('now') AS fresh FROM verify_codes WHERE user_id=?",u.id);if(!r||!r.fresh||r.attempts>=5)bad();
+if(r.code_hash!==macOf(code+':'+u.id)){run('UPDATE verify_codes SET attempts=attempts+1 WHERE user_id=?',u.id);if(otpFail('verify',u.id))run('DELETE FROM verify_codes WHERE user_id=?',u.id);bad()}
 run('UPDATE users SET email_verified=1 WHERE id=?',u.id);run('DELETE FROM verify_codes WHERE user_id=?',u.id);run('UPDATE verify_tokens SET used=1 WHERE user_id=?',u.id);return{ok:1}});
 
 route('POST','/me/password',c=>{const u=need(c),cur=String(c.b.current||''),nw=String(c.b.password||'');try{hitOr429('pw|'+u.id,10)}catch{throw err(429,'محاولات كثيرة، جرّب لاحقًا')}

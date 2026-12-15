@@ -1,5 +1,7 @@
 # دليل النشر (Render)
 
+> تنشر على طروق؟ راجع `DEPLOY-TAROUT.md`.
+
 1. ارفع المشروع إلى مستودع GitHub خاص (ملف `.gitignore` يمنع رفع القاعدة والأسرار).
 2. في Render: New ← Blueprint ← اختر المستودع. يقرأ `render.yaml` تلقائيًا وينشئ خدمة ويب بقرص دائم 1GB على `/var/data` (القرص يتطلب خطة مدفوعة؛ بدونه تضيع البيانات عند كل نشر).
 3. املأ المتغيرات المطلوبة (انظر `.env.example`): `APP_URL` و`ADMIN_EMAIL` و`RESEND_API_KEY` و`MAIL_FROM`.

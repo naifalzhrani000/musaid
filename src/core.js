@@ -70,6 +70,7 @@ for(const [col,def] of [['vat_status',"TEXT NOT NULL DEFAULT ''"],['vat_number',
 for(const [col,def] of [['paid_at','TEXT']]){if(!db.prepare("SELECT 1 x FROM pragma_table_info('agreements') WHERE name=?").get(col))db.exec(`ALTER TABLE agreements ADD COLUMN ${col} ${def}`)}
 if(!db.prepare("SELECT 1 x FROM pragma_table_info('attachments') WHERE name='ext_key'").get())db.exec("ALTER TABLE attachments ADD COLUMN ext_key TEXT");
 for(const [col,def] of [['helper_type',"TEXT NOT NULL DEFAULT ''"],['vat_verified','INT NOT NULL DEFAULT 0'],['helper_type_request','TEXT']]){if(!db.prepare("SELECT 1 x FROM pragma_table_info('users') WHERE name=?").get(col))db.exec(`ALTER TABLE users ADD COLUMN ${col} ${def}`)}
+for(const col of ['lat','lng']){if(!db.prepare("SELECT 1 x FROM pragma_table_info('users') WHERE name=?").get(col))db.exec(`ALTER TABLE users ADD COLUMN ${col} REAL`)}
 for(const [col,def] of [['cash_hold','INT NOT NULL DEFAULT 0']]){if(!db.prepare("SELECT 1 x FROM pragma_table_info('users') WHERE name=?").get(col))db.exec(`ALTER TABLE users ADD COLUMN ${col} ${def}`)}
 // إحالة المحلات: العميل المسجّل عبر بطاقة QR محل (مؤسسة/شركة) يُنسب إليه، ويُحفظ أول تسجيل فقط
 for(const [col,def] of [['referred_by','INT'],['referred_at','TEXT']]){if(!db.prepare("SELECT 1 x FROM pragma_table_info('users') WHERE name=?").get(col))db.exec(`ALTER TABLE users ADD COLUMN ${col} ${def}`)}
@@ -94,11 +95,12 @@ db.exec(`CREATE TABLE IF NOT EXISTS user_follows(follower_id INT NOT NULL REFERE
 // متجر المساعد: منتجات بسعر تعريفي، وسلة لكل زوج (عميل، متجر). السعر النهائي يحدده رابط الدفع لا السلة.
 db.exec("CREATE TABLE IF NOT EXISTS shop_products(id INTEGER PRIMARY KEY,helper_id INT NOT NULL REFERENCES users(id),title TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',price REAL NOT NULL CHECK(price>0),active INT NOT NULL DEFAULT 1,created_at TEXT DEFAULT CURRENT_TIMESTAMP);CREATE INDEX IF NOT EXISTS ix_shop_products_helper ON shop_products(helper_id);");
 db.exec("CREATE TABLE IF NOT EXISTS discount_codes(id INTEGER PRIMARY KEY,code TEXT UNIQUE NOT NULL,percent INT NOT NULL CHECK(percent BETWEEN 1 AND 100),max_uses INT NOT NULL CHECK(max_uses>0),used INT NOT NULL DEFAULT 0,active INT NOT NULL DEFAULT 1,created_at TEXT DEFAULT CURRENT_TIMESTAMP)");
+for(const [col,def] of [['task_state','TEXT'],['task_started_at','TEXT'],['arrived_at','TEXT'],['finish_requested_at','TEXT'],['labor_amount','REAL'],['platform_fee','REAL'],['labor_at','TEXT']]){if(!db.prepare("SELECT 1 x FROM pragma_table_info('agreements') WHERE name=?").get(col))db.exec(`ALTER TABLE agreements ADD COLUMN ${col} ${def}`)}
 for(const [col,def] of [['discount_code_id','INT'],['discount_amount','REAL']]){if(!db.prepare("SELECT 1 x FROM pragma_table_info('agreements') WHERE name=?").get(col))db.exec(`ALTER TABLE agreements ADD COLUMN ${col} ${def}`)}
 if(!db.prepare("SELECT 1 x FROM pragma_table_info('shop_products') WHERE name='image_id'").get())db.exec('ALTER TABLE shop_products ADD COLUMN image_id INT REFERENCES attachments(id)');
 
 db.exec("DELETE FROM settings WHERE key='commission_percent'"); // تنظيف: حذف أي نسبة قديمة مخزّنة
-const COMMISSION_PCT=5; // نسبة عمولة المنصة الثابتة (5%)
+const COMMISSION_PCT=10; // نسبة عمولة المنصة الثابتة (10%)
 const commissionPctFor=()=>COMMISSION_PCT;
 const ensureCommission=(id)=>{const a=get('SELECT * FROM agreements WHERE id=?',id);if(!a||!a.paid_at)return;const pct=commissionPctFor(helperOf(a));run("INSERT OR IGNORE INTO agreement_commissions(agreement_id,helper_id,amount,status,paid_at) VALUES(?,?,?,'paid',datetime('now'))",id,helperOf(a),Math.round(a.amount*pct)/100)};
 const clientOf=a=>helperOf(a)===a.a_id?a.b_id:a.a_id;
@@ -168,7 +170,8 @@ const safeLink=l=>{const s=String(l??'');return s.length<=200&&/^#\/[A-Za-z0-9_\
 // نسخة احتياطية بصلاحية 0600 من لحظة الإنشاء: يُنشأ ملف فارغ مقيّد أولًا ثم يُملأ بـ VACUUM INTO
 const vacuumTo=f=>{fs.writeFileSync(f,'',{mode:0o600,flag:'wx'});try{db.exec(`VACUUM INTO '${f.replace(/'/g,"''")}'`);fs.chmodSync(f,0o600)}catch(e){try{fs.unlinkSync(f)}catch{}throw e}};
 // نسخة احتياطية دورية دون تجميد الخادم: backup() يعمل على دفعات (متوفر من Node 22.16)، وإلا نرجع إلى VACUUM INTO المتزامن
-const backupTo=async f=>{if(typeof SQLITE.backup!=='function')return vacuumTo(f);fs.writeFileSync(f,'',{mode:0o600,flag:'wx'});try{await SQLITE.backup(db,f,{rate:64});fs.chmodSync(f,0o600)}catch(e){try{fs.unlinkSync(f)}catch{}throw e}};
+// تُكتب النسخة باسم مؤقت (.part) ثم تُعاد تسميتها بعد اكتمالها، فلا يظهر ملف نسخة ناقص باسم نهائي
+const backupTo=async f=>{if(typeof SQLITE.backup!=='function')return vacuumTo(f);const tmp=f+'.part';fs.writeFileSync(tmp,'',{mode:0o600,flag:'wx'});try{await SQLITE.backup(db,tmp,{rate:64});fs.chmodSync(tmp,0o600);fs.renameSync(tmp,f)}catch(e){try{fs.unlinkSync(tmp)}catch{}throw e}};
 // إزالة السلة والفواتير المؤقتة مرة واحدة (بطلب المالك): نسخة احتياطية أولًا، ثم حذف الفواتير وجدول السلة
 {const cartTbl=db.prepare("SELECT 1 x FROM sqlite_master WHERE type='table' AND name='shop_cart'").get();
 const tmpInv=db.prepare("SELECT COUNT(*) n FROM direct_messages WHERE body LIKE '[فاتورة المتجر]%'").get().n;
@@ -185,7 +188,7 @@ db.exec("INSERT OR REPLACE INTO settings(key,value) VALUES('legal_text_reset_v1'
 const startSession=(res,uid)=>{const t=crypto.randomBytes(32).toString('hex'),priv=['admin','staff'].includes(get('SELECT role FROM users WHERE id=?',uid)?.role),ttl=priv?432e5:6048e5;run('INSERT INTO sessions VALUES(?,?,?)',sha(t),uid,Date.now()+ttl);res.setHeader('Set-Cookie',`sid=${t}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${ttl/1000}${((process.env.APP_URL||'').startsWith('https')||res.req.headers['x-forwarded-proto']==='https')?'; Secure':''}`)};
 // مالكو المنصة: كل حساب ببريد من ADMIN_EMAIL (أكثر من بريد مفصول بفاصلة) يصير مديرًا تلقائيًا، بشرط أن يكون البريد موثّقًا برمز التفعيل (ولا يعمل إذا عُطّل التحقق)
 const ownerPromote=u=>{if(u&&ADMINS.size&&VERIFY_REQUIRED&&u.email_verified===1&&u.role!=='admin'&&ADMINS.has(String(u.email).toLowerCase())){run("UPDATE users SET role='admin' WHERE id=?",u.id);audit(u.id,'owner_admin',`user:${u.id}`);u.role='admin'}return u};
-const userOf=t=>ownerPromote(t?get('SELECT u.id,u.name,u.email,u.city,u.role,u.active,u.account_type,u.phone,u.address,u.short_address,u.map_url,u.email_verified,u.notify_email,u.push_enabled,u.perms,u.helper_type,u.cr_number,u.cr_verified FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.exp>? AND u.active=1',sha(t),Date.now()):undefined);
+const userOf=t=>ownerPromote(t?get('SELECT u.id,u.name,u.email,u.city,u.role,u.active,u.account_type,u.phone,u.address,u.short_address,u.map_url,u.lat,u.lng,u.email_verified,u.notify_email,u.push_enabled,u.perms,u.helper_type,u.cr_number,u.cr_verified FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.exp>? AND u.active=1',sha(t),Date.now()):undefined);
 const need=c=>{if(!c.u)throw err(401,'سجّل الدخول أولًا');return c.u};
 const verified=c=>{const u=need(c);if(!u.email_verified&&VERIFY_REQUIRED)throw err(403,'فعّل بريدك الإلكتروني أولًا');return u};
 const adm=c=>{if(need(c).role!=='admin')throw err(403,'غير مصرح');return c.u};
@@ -237,7 +240,7 @@ const notifyEmail=(uid,subject,text,path)=>{const x=get('SELECT name,email,notif
 const TERMS_VERSION='2026-12';
 const VERIFY_REQUIRED=process.env.EMAIL_VERIFY_REQUIRED!=='0';
 const recentCodes=new Map(); // إعادة الإرسال خلال دقيقتين تعيد نفس الرمز كي لا يُبطَل رمز وصل فعلًا والرد ضاع
-const issueVerify=async(uid,email)=>{const now=Date.now();for(const[k,v]of recentCodes)if(now-v.t>=120000)recentCodes.delete(k);const rc=recentCodes.get(uid);let code;if(rc&&get("SELECT 1 x FROM verify_codes WHERE user_id=? AND attempts<5 AND expires_at>datetime('now')",uid)){code=rc.code}else{code=String(crypto.randomInt(0,10000)).padStart(4,'0');run("INSERT OR REPLACE INTO verify_codes(user_id,code_hash,expires_at,attempts,created_at) VALUES(?,?,datetime('now','+10 minutes'),0,datetime('now'))",uid,macOf(code+':'+uid));recentCodes.set(uid,{code,t:now})}const u=get('SELECT name FROM users WHERE id=?',uid);return sendMail(email,'رمز تفعيل البريد - مُصلح',`<div dir="rtl"><p>أهلًا ${hx(u?u.name:'')}،</p><p>رمز تفعيل بريدك الإلكتروني:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>الرمز صالح لمدة 10 دقائق. إذا لم تطلب ذلك فتجاهل هذه الرسالة.</p></div>`)};
+const issueVerify=async(uid,email)=>{const now=Date.now();for(const[k,v]of recentCodes)if(now-v.t>=120000)recentCodes.delete(k);const rc=recentCodes.get(uid);let code;if(rc&&get("SELECT 1 x FROM verify_codes WHERE user_id=? AND attempts<5 AND expires_at>datetime('now')",uid)){code=rc.code}else{code=otpCode();run("INSERT OR REPLACE INTO verify_codes(user_id,code_hash,expires_at,attempts,created_at) VALUES(?,?,datetime('now','+10 minutes'),0,datetime('now'))",uid,macOf(code+':'+uid));recentCodes.set(uid,{code,t:now})}const u=get('SELECT name FROM users WHERE id=?',uid);return sendMail(email,'رمز تفعيل البريد - مُصلح',`<div dir="rtl"><p>أهلًا ${hx(u?u.name:'')}،</p><p>رمز تفعيل بريدك الإلكتروني:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>الرمز صالح لمدة 10 دقائق. إذا لم تطلب ذلك فتجاهل هذه الرسالة.</p></div>`)};
 const ACT={start:['helper',['helper_chosen'],'in_progress'],complete:['owner',['in_progress'],'completed'],cancel:['owner',['draft','published','negotiating'],'cancelled'],publish:['owner',['draft'],'published'],dispute:['party',['helper_chosen','in_progress'],'disputed']};
 const blocked=(a,b)=>!!get('SELECT 1 x FROM blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?)',a,b,b,a);
 // قاعدة الإلغاء: 15 إلغاءً خلال 7 أيام، أو 5 إلغاءات متتالية دون أي طلب مكتمل بينها ← إغلاق 7 أيام
@@ -255,7 +258,7 @@ const applyPenalty=uid=>{
 // الطلبات الكاش: 3 طلبات كاش لم تُسدَّد عمولاتها ← إيقاف مؤقت حتى السداد
 const CASH_HOLD_AT=3;
 const syncCashHold=uid=>{
-  const n=get("SELECT COUNT(*) n FROM agreement_commissions ac JOIN agreements a ON a.id=ac.agreement_id WHERE ac.helper_id=? AND ac.status='due' AND a.paid_via='cash'",uid).n;
+  const n=get("SELECT COUNT(*) n FROM agreement_commissions ac JOIN agreements a ON a.id=ac.agreement_id WHERE ac.helper_id=? AND ac.status='due' AND (a.paid_via='cash' OR a.task_state='done')",uid).n;
   const want=n>=CASH_HOLD_AT?1:0;
   const cur=(get('SELECT cash_hold FROM users WHERE id=?',uid)||{}).cash_hold||0;
   if(want!==cur){
@@ -275,6 +278,12 @@ const k=toId+'|'+path,last=msgMailAt.get(k)||0;if(Date.now()-last<15*60e3)return
 const base=(process.env.APP_URL||'').replace(/\/$/,'');sendMail(u.email,'رسالة جديدة - مُصلح',`<div dir="rtl"><p>أهلًا ${hx(u.name)}،</p><p>وصلتك رسالة جديدة من ${hx(fromName)} على المنصة.</p><p><a href="${base}/#${path}">افتح المحادثة</a></p><p style="color:#777;font-size:12px">لإيقاف هذه الرسائل عدّل إعدادات الإشعارات في ملفك الشخصي.</p></div>`).catch(()=>{})};
 
 const RATE=new Map();
+// رموز التحقق (تفعيل البريد واستعادة كلمة المرور): 6 أرقام، وحد يومي للمحاولات الخاطئة لكل حساب محفوظ في القاعدة (لا يُصفَّر بإعادة التشغيل)
+const OTP_DAILY=Math.max(1,+process.env.OTP_DAILY_FAILS||10);
+const otpCode=()=>String(crypto.randomInt(0,1000000)).padStart(6,'0');
+const otpState=(kind,uid)=>{const k='otp:'+kind+':'+uid,f=get('SELECT n,t FROM login_attempts WHERE k=?',k);return !f||Date.now()-f.t>864e5?{k,n:0,t:Date.now()}:{k,n:f.n,t:f.t}};
+const otpLocked=(kind,uid)=>otpState(kind,uid).n>=OTP_DAILY;
+const otpFail=(kind,uid)=>{const f=otpState(kind,uid);run('INSERT INTO login_attempts(k,n,t) VALUES(?,?,?) ON CONFLICT(k) DO UPDATE SET n=excluded.n,t=excluded.t',f.k,f.n+1,f.t);return f.n+1>=OTP_DAILY};
 const hitOr429=(key,limit,windowMs=3600e3)=>{if(RATE.size>50000)RATE.clear();const now=Date.now(),r=RATE.get(key)||{n:0,t:now};if(now-r.t>windowMs){r.n=0;r.t=now}r.n++;RATE.set(key,r);if(r.n>limit)throw err(429,'محاولات كثيرة، حاول بعد قليل')};
 // فتح المدينة للخدمات الحضورية: مساعد واحد نشط على الأقل في 80% من التخصصات الحضورية
 const CITY_OPEN_PCT=0.8;
@@ -297,7 +306,9 @@ const cityOpen=city=>{
   return true;
 };
 
-export {pushCfg,pushKeyProblem,pushTest,verified,cityCoverage,cityOpen,CITY_OPEN_PCT,macOf,DB_PATH, notifyEmail, RESTORE_PENDING, route, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, chatUnreadOf, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, PV, TERMS_VERSION, VERIFY_REQUIRED, cleanSections, hesc, issueVerify, own, pledgeBody, resolveSkills, saveSections, saveSpecialties, sendMail, sha, ACT, applyPenalty, blocked, cleanSearch, hx, likeEsc, matchSections, msgMailAt, notifyMessageMail, stripAl, toksOf, hitOr429, can, helperOf, clientOf, ensureCommission, commissionPctFor, COMMISSION_PCT, syncCashHold, safeLink, vacuumTo, backupTo, hashAsync, checkAsync};
+// مسافة مباشرة بالكيلومتر بين نقطتين (Haversine)، تُقرَّب لأقرب 0.1
+const distKm=(a,b,c2,d)=>{if([a,b,c2,d].some(v=>v==null||!Number.isFinite(+v)))return null;const r=x=>x*Math.PI/180,dl=r(c2-a),dn=r(d-b),h=Math.sin(dl/2)**2+Math.cos(r(a))*Math.cos(r(c2))*Math.sin(dn/2)**2;return Math.round(12742*Math.asin(Math.sqrt(h))*10)/10};
+export {distKm,pushCfg,pushKeyProblem,pushTest,verified,cityCoverage,cityOpen,CITY_OPEN_PCT,macOf,DB_PATH, notifyEmail, RESTORE_PENDING, route, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, chatUnreadOf, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, PV, TERMS_VERSION, VERIFY_REQUIRED, cleanSections, hesc, issueVerify, own, pledgeBody, resolveSkills, saveSections, saveSpecialties, sendMail, sha, ACT, applyPenalty, blocked, cleanSearch, hx, likeEsc, matchSections, msgMailAt, notifyMessageMail, stripAl, toksOf, hitOr429, otpCode, otpLocked, otpFail, can, helperOf, clientOf, ensureCommission, commissionPctFor, COMMISSION_PCT, syncCashHold, safeLink, vacuumTo, backupTo, hashAsync, checkAsync};
 
 // تنظيف محاولات الدخول القديمة عند التشغيل (الجدول كان ينمو بلا حد)
 try{run('DELETE FROM login_attempts WHERE t<?',Date.now()-864e5)}catch{}

@@ -132,9 +132,9 @@ describe('B: تكامل البريد (Resend)',()=>{
     assert.notEqual((await u.c('/verify-code','POST',{code})).s,200,'الرمز الصحيح مقفول بعد 5 خاطئة');
   });
 
-  test('B8 طول الرمز 4 أرقام (قرار مقصود)',async()=>{
+  test('B8 طول الرمز 6 أرقام',async()=>{
     const u=await S.client('b8');S.x('UPDATE users SET email_verified=0 WHERE id=?',u.id);await u.c('/me/resend-verification','POST');
-    const c=codeOf(S.log().filter(m=>m.to==='b8@t.sa').pop());assert.equal(c.length,4,`طول الرمز الفعلي ${c.length}`);
+    const c=codeOf(S.log().filter(m=>m.to==='b8@t.sa').pop());assert.equal(c.length,6,`طول الرمز الفعلي ${c.length}`);
   });
 });
 

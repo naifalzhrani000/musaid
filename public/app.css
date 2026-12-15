@@ -457,6 +457,7 @@ label{font-size:15px;font-weight:600;color:var(--t)}
 .pcard small{display:block;margin-top:2px}
 .pstats{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:6px;font-size:14px;color:var(--t)}
 .pstat em{font-style:normal;color:var(--mu)}
+.prev{display:block;margin-top:6px;color:var(--mu);font-size:13px;line-height:1.5}
 .pstat{font-weight:600}
 
 /* ==========================================================
@@ -1587,3 +1588,5 @@ body.dchat-mode .dc-cash.dc-cancel{color:#c0392b;border-color:#e6b3ad}
 .lang-flag{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border:1px solid #e9e6f6;border-radius:50%;background:#fff;cursor:pointer;overflow:hidden;flex:0 0 auto}
 .lang-flag svg{display:block;width:22px;height:auto;border-radius:2px}
 .lang-flag:focus-visible{outline:2px solid #4b2fb8;outline-offset:2px}
+body.dchat-mode .dc-task{background:var(--g);color:#fff;border:0;border-radius:999px;padding:8px 12px;font-size:13px;font-weight:600;cursor:pointer;flex:0 0 auto;white-space:nowrap}
+body.dchat-mode .dc-task[hidden]{display:none}

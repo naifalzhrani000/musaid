@@ -7,6 +7,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
+import net from 'node:net';
 const apiHits=new Map();
 const INDEX_RAW=fs.readFileSync(new URL('./public/index.html',import.meta.url),'utf8');const INDEX_HTML=()=>{const b=(process.env.APP_URL||'').replace(/\/$/,'');return b?INDEX_RAW.replace('content="/og.png"',`content="${b}/og.png"`):INDEX_RAW};
 const MEM=new Map();const fileMem=rel=>{let b=MEM.get(rel);if(!b){b=fs.readFileSync(new URL('./public'+rel,import.meta.url));MEM.set(rel,b)}return b};
@@ -29,13 +30,20 @@ import './src/routes/ai.js';
 import {startScheduler as startAi} from './src/ai/center.js';
 // ---- عنوان العميل: لا يُقرأ من الرأس إلا خلف وكيل موثوق (TRUST_PROXY=1) ----
 const TRUST_PROXY=process.env.TRUST_PROXY==='1';
-const clientIp=req=>{if(process.env.CF_PROXY==='1'&&req.headers['cf-connecting-ip']){const c=String(req.headers['cf-connecting-ip']).trim();if(c)return c}if(TRUST_PROXY){const x=String(req.headers['x-forwarded-for']||'').split(',').pop().trim();if(x)return x}return req.socket.remoteAddress||''};
+// CF_PROXY=1: نقرأ cf-connecting-ip فقط إذا جاء الاتصال فعلًا من عنوان Cloudflare، وإلا يستطيع أي أحد كتابة الترويسة بنفسه
+// النطاقات من https://www.cloudflare.com/ips/ (راجعها عند تحديث Cloudflare لها)
+const CF_NETS=new net.BlockList();for(const s of ['173.245.48.0/20','103.21.244.0/22','103.22.200.0/22','103.31.4.0/22','141.101.64.0/18','108.162.192.0/18','190.93.240.0/20','188.114.96.0/20','197.234.240.0/22','198.41.128.0/17','162.158.0.0/15','104.16.0.0/13','104.24.0.0/14','172.64.0.0/13','131.0.72.0/22'])CF_NETS.addSubnet(s.split('/')[0],+s.split('/')[1],'ipv4');for(const s of ['2400:cb00::/32','2606:4700::/32','2803:f800::/32','2405:b500::/32','2405:8100::/32','2a06:98c0::/29','2c0f:f248::/32'])CF_NETS.addSubnet(s.split('/')[0],+s.split('/')[1],'ipv6');
+const isCf=a=>{a=String(a||'').trim().replace(/^::ffff:/i,'');const t=net.isIP(a);return t?CF_NETS.check(a,t===4?'ipv4':'ipv6'):false};
+const clientIp=req=>{const xff=TRUST_PROXY?String(req.headers['x-forwarded-for']||'').split(',').pop().trim():'';const edge=xff||req.socket.remoteAddress||'';if(process.env.CF_PROXY==='1'&&req.headers['cf-connecting-ip']&&isCf(edge)){const c=String(req.headers['cf-connecting-ip']).trim();if(net.isIP(c))return c}return edge};
 // ---- بريد عند وصول رسالة جديدة (مرة كل 15 دقيقة لكل محادثة) ----
 // ---- نسخ احتياطي تلقائي دوري ----
+// في الإنتاج: /var/data/musleh/backups | محلياً: ./backups
 const BACKUP_DIR=process.env.BACKUP_DIR||path.join(path.dirname(path.resolve(process.env.DB_FILE||'data.db')),'backups');
 const BACKUP_EVERY=Math.max(60,+process.env.BACKUP_EVERY_SECONDS||24*3600);
 const BACKUP_KEEP=Math.max(1,+process.env.BACKUP_KEEP||14);
-const runBackup=async()=>{fs.mkdirSync(BACKUP_DIR,{recursive:true,mode:0o700});const f=path.join(BACKUP_DIR,`backup-${new Date().toISOString().replace(/[:.]/g,'-')}.db`);await backupTo(f);
+// قبل النسخ: نتأكد أن المساحة الحرة تكفي النسخة مع هامش، وإلا نتخطى النسخة بدل أن نملأ القرص ويتوقف الموقع
+const diskFree=dir=>{try{const s=fs.statfsSync(dir);return{free:s.bavail*s.bsize,total:s.blocks*s.bsize}}catch{return null}};
+const runBackup=async()=>{fs.mkdirSync(BACKUP_DIR,{recursive:true,mode:0o700});const dbFile=path.resolve(process.env.DB_FILE||'data.db');let need=0;for(const x of [dbFile,dbFile+'-wal'])try{need+=fs.statSync(x).size}catch{}const d=diskFree(BACKUP_DIR);if(d){if(d.free<need*1.5+200*1048576)throw new Error(`المساحة الحرة غير كافية (${Math.round(d.free/1048576)}MB متاحة، والقاعدة ${Math.round(need/1048576)}MB). تم تخطي النسخة؛ وسّع القرص أو قلّل BACKUP_KEEP`);if(d.total&&d.free/d.total<0.15)console.warn(`disk: المساحة الحرة أقل من 15% (${Math.round(d.free/1048576)}MB)`)}const f=path.join(BACKUP_DIR,`backup-${new Date().toISOString().replace(/[:.]/g,'-')}.db`);await backupTo(f);
   const old=fs.readdirSync(BACKUP_DIR).filter(x=>/^backup-.*\.db$/.test(x)).sort().reverse().slice(BACKUP_KEEP);for(const x of old)fs.unlinkSync(path.join(BACKUP_DIR,x));return f};
 const pruneFailed=()=>{db.exec("DELETE FROM failed_searches WHERE at<datetime('now','-30 days')");db.exec('DELETE FROM failed_searches WHERE id NOT IN (SELECT id FROM failed_searches ORDER BY id DESC LIMIT 5000)')};
 let backing=false;const backupTick=async()=>{if(backing)return;backing=true;try{pruneFailed();db.prepare('DELETE FROM sessions WHERE exp<?').run(Date.now());const f=await runBackup();console.log('backup: تم إنشاء نسخة احتياطية',path.basename(f))}catch(e){console.error('backup: فشل النسخ الاحتياطي:',e.message)}finally{backing=false}};
