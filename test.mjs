@@ -1294,7 +1294,8 @@ test('عند «وصلت» يصل رقم كل طرف للآخر، وتظهر حا
  assert.equal((await h(`/agreements/${a}/arrived`,'POST')).s,200);
  const toClient=(await o('/direct/'+hid)).j.messages.map(m=>m.body).join('\n'),toHelper=(await h('/direct/'+cid)).j.messages.map(m=>m.body).join('\n');
  assert.ok(toClient.includes('رقم مقدم الخدمة')&&toClient.includes(hph),'العميل يستلم رقم الفني');assert.ok(!toClient.includes(cph),'العميل لا يرى رقمه في بطاقة الوصول');
- assert.ok(toHelper.includes('رقم العميل')&&toHelper.includes(cph),'الفني يستلم رقم العميل');assert.ok(!toHelper.includes(hph),'الفني لا يرى رقمه في بطاقة الوصول');
+ assert.ok(toHelper.includes('رقم العميل')&&toHelper.includes(cph),'الفني يستلم رقم العميل');
+ await o('/direct/'+hid,'POST',{body:'📍 موقع العميل\nhttps://www.google.com/maps?q=24.713600,46.675300'});const lm=(await h('/direct/'+cid)).j.messages.at(-1);assert.ok(lm.body.includes('24.713600,46.675300'),'إحداثيات الموقع لا تُخفى');assert.ok(!toHelper.includes(hph),'الفني لا يرى رقمه في بطاقة الوصول');
  await o(`/agreements/${a}/finish-task`,'POST');
  await h(`/agreements/${a}/labor`,'POST',{labor:300});
  const row=(await h('/direct/'+cid+'/agreements')).j.find(x=>x.id===a);
@@ -1322,4 +1323,9 @@ test('بدء المهمة المباشر بلا سعر: ملاحظات بالت�
  const r2=await h(`/direct/${cid}/start-task`,'POST');assert.equal(r2.s,200,'مهمة جديدة بعد الإنهاء');assert.notEqual(r2.j.id,id);
  assert.equal((await h(`/agreements/${r2.j.id}/arrived`,'POST')).s,200);assert.equal((await o(`/agreements/${r2.j.id}/finish-task`,'POST')).s,200);assert.equal((await h(`/agreements/${r2.j.id}/labor`,'POST',{labor:100})).s,200);
  const rows=(await h('/direct/'+cid+'/agreements')).j;assert.equal(rows.filter(x=>x.status==='completed'&&x.source==='task').length,2,'مهمتان مكتملتان منفصلتان');assert.equal(rows.find(x=>x.id===id).platform_fee,20,'نسبة المهمة الأولى لم تتغير');
+ // كل مهمة منتهية محفوظة محادثةً مستقلة للطرفين، ونسبة المنصة تظهر لمقدم الخدمة فقط
+ const arc=(await o('/chats/archive')).j.filter(x=>x.peer===hid);assert.equal(arc.length,2,'مهمتان في المهام المنتهية');
+ const t1=(await o('/direct/'+hid+'/task/'+id)).j;assert.ok(t1.messages.some(m=>m.body==='السلام عليكم'),'رسائل المهمة الأولى محفوظة في أرشيفها');assert.equal(t1.agreement.platform_fee,null,'العميل لا يرى نسبة المنصة');
+ const t2=(await h('/direct/'+cid+'/task/'+r2.j.id)).j;assert.ok(!t2.messages.some(m=>m.body==='السلام عليكم'),'المهمة الثانية لا تحمل رسائل الأولى');assert.equal(t2.agreement.platform_fee,10);
+ assert.equal((await cl()('/direct/'+hid+'/task/'+id)).s,401);
 });

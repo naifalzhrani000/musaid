@@ -1697,3 +1697,38 @@ body.dchat-mode #drate:empty{display:none}
   body.dchat-mode:not(:has(.mg-shell)) #app{margin-inline-start:var(--sbw,260px);margin-inline-end:0;width:auto}
   body.dchat-mode:not(:has(.mg-shell)) #menu.menu-panel,body.dchat-mode:not(:has(.mg-shell)) #menu.menu-panel[hidden]{top:0!important}
 }
+
+/* زر الموقع وخريطة اختيار البيت */
+.mapbox{width:min(560px,94vw)}
+.lmap{position:relative;height:min(380px,55vh);margin:10px 0 4px;border-radius:14px;overflow:hidden;background:#e8e4f3;touch-action:none;cursor:grab;user-select:none}
+.lmap:active{cursor:grabbing}
+.lmap-t{position:absolute;inset:0}
+.lmap-t img{position:absolute;width:256px;height:256px;max-width:none;pointer-events:none}
+.lmap-pin{position:absolute;left:50%;top:50%;width:28px;height:28px;margin:-28px 0 0 -14px;background:#e5484d;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 3px 8px rgba(0,0,0,.3);pointer-events:none;z-index:2}
+.lmap-pin::after{content:"";position:absolute;width:10px;height:10px;left:9px;top:9px;background:#fff;border-radius:50%}
+.lmap-z{position:absolute;top:10px;inset-inline-end:10px;display:flex;flex-direction:column;gap:6px;z-index:3}
+.lmap-z button,.lmap-me{border:0;background:#fff;color:var(--g);font:inherit;font-weight:700;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.15);cursor:pointer}
+.lmap-z button{width:38px;height:38px;font-size:20px}
+.lmap-me{position:absolute;bottom:10px;inset-inline-start:10px;padding:8px 12px;z-index:3}
+.lmap-attr{display:block;color:var(--mu);font-size:11px}
+body.dchat-mode #dloc[hidden]{display:none}
+.loc-card{display:flex;flex-direction:column;gap:6px;min-width:200px}
+.loc-card b{color:var(--g)}
+.loc-card .btn{text-align:center;text-decoration:none}
+/* بطاقة نسبة المنصة آخر المحادثة */
+body.dchat-mode #drate>.feecard{align-self:stretch;margin:10px 0 0}
+/* المحادثة الجديدة والأرشيف */
+.dc-new{display:flex;flex-direction:column;align-items:center;gap:4px;margin:24px auto;padding:14px 18px;background:#fff;border:1px solid #e4def5;border-radius:14px;color:var(--mu);text-align:center;max-width:320px}
+.dc-new b{color:var(--g)}
+.dc-back{font-size:28px;line-height:1;text-decoration:none;color:var(--g);padding:0 8px}
+.dc-title small{display:block;color:var(--mu);font-weight:400;font-size:12px}
+#dchat.arc [data-del]{display:none}
+.arc-sum{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;background:#fff;border:1px solid #ddd6f3;border-radius:14px;padding:10px 14px;margin:10px auto;max-width:760px;font-size:14px;color:var(--mu)}
+.arc-sum b{color:var(--g)}
+.arc-note{text-align:center;color:var(--mu);font-size:13px;padding:14px}
+.arc-h{margin:22px 0 10px;font-size:17px;color:var(--mu)}
+.arc-row{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid #ece8f8;text-decoration:none;color:inherit}
+.arc-row:last-child{border-bottom:0}
+.arc-row i{width:44px;height:44px;border-radius:50%;background:#e8f5ec;color:#15803d;display:grid;place-items:center;font-style:normal;font-weight:700;flex:0 0 auto}
+.arc-row span{flex:1;min-width:0}.arc-row span small{display:block;color:var(--mu)}
+.arc-row>small{color:#9c94a8}
