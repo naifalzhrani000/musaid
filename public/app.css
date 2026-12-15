@@ -724,7 +724,7 @@ body.dchat-mode .dc-row.me{justify-content:flex-start}
 body.dchat-mode .dc-row.them{justify-content:flex-end}
 body.dchat-mode .dc-av,body.dchat-mode .dc-av-me{width:44px;height:44px;border-radius:50%;flex:0 0 auto;display:grid;place-items:center;overflow:hidden}
 body.dchat-mode .dc-av{background:var(--g)}
-body.dchat-mode .dc-av img{width:24px;height:24px;object-fit:contain}
+body.dchat-mode .dc-av img{width:30px;height:auto;object-fit:contain}
 body.dchat-mode .dc-av-me{background:#e2deed;color:#8a839f}
 body.dchat-mode .dc-av-me .dcs{width:24px;height:24px;stroke-width:1.6}
 body.dchat-mode .dc-col{display:flex;flex-direction:column;max-width:74%;min-width:0}
@@ -869,7 +869,7 @@ body.dchat-mode .dc-back svg{width:26px;height:26px}
 .home-hero .chips-row::-webkit-scrollbar{display:none}
 .home-hero .chip{flex:0 0 auto;display:inline-flex;align-items:center;gap:8px;white-space:nowrap;background:#ece9f6;border:0;border-radius:12px;padding:13px 14px;font:inherit;font-size:14px;color:#201b2d;cursor:pointer}
 .home-hero .chip-ic{font-size:16px;line-height:1}
-.home-hero .hero-mark{display:block;width:64px;height:64px;background:#5331b6;-webkit-mask:url(/hand.png) center/contain no-repeat;mask:url(/hand.png) center/contain no-repeat}
+.home-hero .hero-mark{display:block;width:64px;height:64px;background:#5331b6;}
 
 /* الصفحة الرئيسية بالشكل المرجعي: خلفية فاتحة، بدون شريط ملوّن، الصورة الشخصية يسار */
 body:has(.home-hero){background:#fbfafd}
@@ -1732,3 +1732,11 @@ body.dchat-mode #drate>.feecard{align-self:stretch;margin:10px 0 0}
 .arc-row i{width:44px;height:44px;border-radius:50%;background:#e8f5ec;color:#15803d;display:grid;place-items:center;font-style:normal;font-weight:700;flex:0 0 auto}
 .arc-row span{flex:1;min-width:0}.arc-row span small{display:block;color:var(--mu)}
 .arc-row>small{color:#9c94a8}
+
+/* شعار مُصلح الجديد بدل الكف */
+header .logo .wm,#nav .logo .wm{display:block;height:26px;width:auto}
+.auth-logo{display:block;width:min(220px,58vw);height:auto;margin:0 auto 6px}
+.ctl-logo{object-fit:contain;padding:10px 7px!important}
+.bav{object-fit:contain;padding:9px 5px!important}
+body:has(.home-hero) .home-hero .hero-mark{-webkit-mask:none!important;mask:none!important;background:url(/brand-full.png) center/contain no-repeat!important;width:190px!important;height:140px!important}
+@media screen and (min-width:901px){body:not(:has(.mg-shell)) #nav .logo .wm{height:32px}body:has(.home-hero) .home-hero .hero-mark{width:230px!important;height:168px!important}}
