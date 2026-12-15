@@ -1293,10 +1293,29 @@ test('عند «وصلت» يصل رقم كل طرف للآخر، وتظهر حا
  await h(`/agreements/${a}/start-task`,'POST');
  assert.equal((await h(`/agreements/${a}/arrived`,'POST')).s,200);
  const toClient=(await o('/direct/'+hid)).j.messages.map(m=>m.body).join('\n'),toHelper=(await h('/direct/'+cid)).j.messages.map(m=>m.body).join('\n');
- assert.ok(toClient.includes('رقم الفني')&&toClient.includes(hph),'العميل يستلم رقم الفني');
+ assert.ok(toClient.includes('رقم مقدم الخدمة')&&toClient.includes(hph),'العميل يستلم رقم الفني');
  assert.ok(toHelper.includes('رقم العميل')&&toHelper.includes(cph),'الفني يستلم رقم العميل');
  await o(`/agreements/${a}/finish-task`,'POST');
  await h(`/agreements/${a}/labor`,'POST',{labor:300});
  const row=(await h('/direct/'+cid+'/agreements')).j.find(x=>x.id===a);
  assert.equal(row.fee_status,'due');assert.equal(row.platform_fee,30);
+});
+
+test('بدء المهمة المباشر بلا سعر: ملاحظات بالتاريخ والوقت، ويُسجَّل شغل اليد في النهاية فقط',async()=>{
+ const o=await reg('dst1');const cat=(await o('/skills')).j.categories[0].id;
+ const h=cl();await h('/register','POST',{name:'مساعد مباشر',email:'dst2@t.sa',password:'12345678',terms:1,age:1,phone:ph(),city:'جدة',account_type:'helper',helper_type:'establishment',category_ids:[cat]});
+ await h('/profile','POST',{name:'مساعد مباشر',phone:ph()});await vfy(h);
+ const hid=(await h('/me')).j.user.id,cid=(await o('/me')).j.user.id;
+ assert.equal((await h(`/direct/${cid}/start-task`,'POST')).s,400,'لا بدء قبل أن يراسل العميل');
+ await o(`/direct/${hid}`,'POST',{body:'السلام عليكم'});
+ assert.equal((await o(`/direct/${hid}/start-task`,'POST')).s,403,'العميل لا يبدأ المهمة');
+ const r=await h(`/direct/${cid}/start-task`,'POST');assert.equal(r.s,200);const id=r.j.id;
+ assert.equal((await h(`/direct/${cid}/start-task`,'POST')).s,400,'لا مهمة ثانية قبل إنهاء الأولى');
+ assert.equal((await h(`/agreements/${id}/arrived`,'POST')).s,200);
+ assert.equal((await o(`/agreements/${id}/finish-task`,'POST')).s,200);
+ assert.equal((await h(`/agreements/${id}/labor`,'POST',{labor:200})).s,200);
+ const bodies=(await o('/direct/'+hid)).j.messages.map(m=>m.body);
+ for(const k of ['بدأ مقدم الخدمة المهمة','وصل مقدم الخدمة','تم إنهاء المهمة'])assert.ok(bodies.some(b=>b.includes(k)&&/التاريخ والوقت: \d{2}\/\d{2}\/\d{4} - \d{1,2}:\d{2} [صم]/.test(b)),'ملاحظة بالتاريخ والوقت: '+k);
+ const row=(await h('/direct/'+cid+'/agreements')).j.find(x=>x.id===id);
+ assert.equal(row.status,'completed');assert.equal(row.platform_fee,20);assert.equal(row.fee_status,'due');assert.equal(row.amount,200);
 });
