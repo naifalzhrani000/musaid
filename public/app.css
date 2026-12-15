@@ -1640,3 +1640,5 @@ body.dchat-mode #dstage{flex:0 0 auto;padding:0 max(14px,calc(50% - 380px))}
 body.dchat-mode #dstage .stg-wrap{margin:6px 0 0;padding:8px 10px 6px}
 body.dchat-mode #drate{display:flex;flex-direction:column;align-items:flex-end;padding:0 0 12px}
 body.dchat-mode #drate:empty{display:none}
+
+.arr-card{display:flex;flex-direction:column;gap:4px;min-width:200px}.arr-card b{color:var(--p,#5b34c6)}.arr-card .arr-num{font-size:20px;font-weight:800;letter-spacing:.5px;color:inherit;text-decoration:none}.arr-card small{color:#667}

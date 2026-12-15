@@ -1293,8 +1293,8 @@ test('عند «وصلت» يصل رقم كل طرف للآخر، وتظهر حا
  await h(`/agreements/${a}/start-task`,'POST');
  assert.equal((await h(`/agreements/${a}/arrived`,'POST')).s,200);
  const toClient=(await o('/direct/'+hid)).j.messages.map(m=>m.body).join('\n'),toHelper=(await h('/direct/'+cid)).j.messages.map(m=>m.body).join('\n');
- assert.ok(toClient.includes('رقم مقدم الخدمة')&&toClient.includes(hph),'العميل يستلم رقم الفني');
- assert.ok(toHelper.includes('رقم العميل')&&toHelper.includes(cph),'الفني يستلم رقم العميل');
+ assert.ok(toClient.includes('رقم مقدم الخدمة')&&toClient.includes(hph),'العميل يستلم رقم الفني');assert.ok(!toClient.includes(cph),'العميل لا يرى رقمه في بطاقة الوصول');
+ assert.ok(toHelper.includes('رقم العميل')&&toHelper.includes(cph),'الفني يستلم رقم العميل');assert.ok(!toHelper.includes(hph),'الفني لا يرى رقمه في بطاقة الوصول');
  await o(`/agreements/${a}/finish-task`,'POST');
  await h(`/agreements/${a}/labor`,'POST',{labor:300});
  const row=(await h('/direct/'+cid+'/agreements')).j.find(x=>x.id===a);
