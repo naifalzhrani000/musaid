@@ -1318,4 +1318,8 @@ test('بدء المهمة المباشر بلا سعر: ملاحظات بالت�
  for(const k of ['بدأ مقدم الخدمة المهمة','وصل مقدم الخدمة','تم إنهاء المهمة'])assert.ok(bodies.some(b=>b.includes(k)&&/التاريخ والوقت: \d{2}\/\d{2}\/\d{4} - \d{1,2}:\d{2} [صم]/.test(b)),'ملاحظة بالتاريخ والوقت: '+k);
  const row=(await h('/direct/'+cid+'/agreements')).j.find(x=>x.id===id);
  assert.equal(row.status,'completed');assert.equal(row.platform_fee,20);assert.equal(row.fee_status,'due');assert.equal(row.amount,200);
+ // بعد انتهاء المهمة يبدأ مقدم الخدمة مهمة جديدة مع نفس العميل، وتعود الأزرار من جديد
+ const r2=await h(`/direct/${cid}/start-task`,'POST');assert.equal(r2.s,200,'مهمة جديدة بعد الإنهاء');assert.notEqual(r2.j.id,id);
+ assert.equal((await h(`/agreements/${r2.j.id}/arrived`,'POST')).s,200);assert.equal((await o(`/agreements/${r2.j.id}/finish-task`,'POST')).s,200);assert.equal((await h(`/agreements/${r2.j.id}/labor`,'POST',{labor:100})).s,200);
+ const rows=(await h('/direct/'+cid+'/agreements')).j;assert.equal(rows.filter(x=>x.status==='completed'&&x.source==='task').length,2,'مهمتان مكتملتان منفصلتان');assert.equal(rows.find(x=>x.id===id).platform_fee,20,'نسبة المهمة الأولى لم تتغير');
 });

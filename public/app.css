@@ -1619,3 +1619,17 @@ body.dchat-mode #dform #dvoice.rec{position:relative;z-index:4;background:#dc262
 @keyframes recblink{50%{opacity:.25}}
 @keyframes recpulse{0%{box-shadow:0 0 0 0 rgba(220,38,38,.45);transform:scale(1.15)}100%{box-shadow:0 0 0 16px rgba(220,38,38,0);transform:scale(1.15)}}
 @media (prefers-reduced-motion:reduce){body.dchat-mode #dform .rec-dot,body.dchat-mode #dform #dvoice.rec{animation:none}}
+
+/* ---- كل مهمة منتهية تُطوى في بطاقة ملخص تحفظ رسائلها، والجديدة تبدأ بفاصل ---- */
+.tdiv{display:flex;align-items:center;gap:10px;margin:14px 0 6px;color:var(--mu);font-size:13px}
+.tdiv::before,.tdiv::after{content:"";flex:1;height:1px;background:#d9d3ee}
+.tdiv span{background:var(--ml);color:var(--g);border-radius:999px;padding:4px 12px;font-weight:700}
+.tsec{background:#fff;border:1px solid #ddd6f3;border-radius:14px;margin:12px 0;overflow:hidden}
+.tsec>summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:10px 12px;font-size:13px;color:var(--mu)}
+.tsec>summary::-webkit-details-marker{display:none}
+.tsec>summary b{color:var(--g);font-size:14px}
+.tsec>summary .ok{color:#15803d;font-weight:700}
+.tsec>summary .wait{color:#b45309;font-weight:700}
+.tsec>summary::after{content:"عرض الرسائل ▾";margin-inline-start:auto;color:var(--g);font-size:12px}
+.tsec[open]>summary::after{content:"إخفاء ▴"}
+.tsec-body{display:flex;flex-direction:column;gap:4px;padding:6px 8px 10px;border-top:1px solid #eee9f8;background:#faf8ff}
