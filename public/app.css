@@ -1630,8 +1630,9 @@ body.dchat-mode #dform #dvoice.rec{position:relative;z-index:4;background:#dc262
 .tsec>summary b{color:var(--g);font-size:14px}
 .tsec>summary .ok{color:#15803d;font-weight:700}
 .tsec>summary .wait{color:#b45309;font-weight:700}
-.tsec>summary::after{content:"عرض الرسائل ▾";margin-inline-start:auto;color:var(--g);font-size:12px}
-.tsec[open]>summary::after{content:"إخفاء ▴"}
+.tsec .tmore{margin-inline-start:auto;color:var(--g);font-size:12px}
+.tsec .t-c,.tsec[open] .t-o{display:none}
+.tsec[open] .t-c{display:inline}
 .tsec-body{display:flex;flex-direction:column;gap:4px;padding:6px 8px 10px;border-top:1px solid #eee9f8;background:#faf8ff}
 
 /* شريط المراحل ثابت فوق خانة الكتابة، والتقييم في آخر المحادثة */
