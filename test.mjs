@@ -1281,3 +1281,22 @@ assert.deepEqual(row(),{account_type:'helper',helper_type:'company',sections:1})
 assert.equal((await admin('/admin/users/'+uid+'/account-type','POST',{account_type:'client'})).s,200,'التحويل إلى عميل');
 assert.deepEqual(row(),{account_type:'client',helper_type:'',sections:0});
 });
+
+test('عند «وصلت» يصل رقم كل طرف للآخر، وتظهر حالة نسبة المنصة للفني بعد شغل اليد',async()=>{
+ const o=await reg('arv1');const cat=(await o('/skills')).j.categories[0].id;
+ const h=cl();await h('/register','POST',{name:'مساعد وصول',email:'arv2@t.sa',password:'12345678',terms:1,age:1,phone:ph(),city:'جدة',account_type:'helper',helper_type:'establishment',category_ids:[cat]});
+ await h('/profile','POST',{name:'مساعد وصول',phone:ph()});await vfy(h);
+ const hid=(await h('/me')).j.user.id,cid=(await o('/me')).j.user.id;
+ const d=new DatabaseSync(DBF);const phOf=id=>d.prepare('SELECT phone FROM users WHERE id=?').get(id).phone;const cph=phOf(cid),hph=phOf(hid);d.close();
+ const a=(await o(`/direct/${hid}/agreements`,'POST',{amount:400,description:'اختبار الوصول'})).j.id;
+ await h(`/agreements/${a}/approve`,'POST');
+ await h(`/agreements/${a}/start-task`,'POST');
+ assert.equal((await h(`/agreements/${a}/arrived`,'POST')).s,200);
+ const toClient=(await o('/direct/'+hid)).j.messages.map(m=>m.body).join('\n'),toHelper=(await h('/direct/'+cid)).j.messages.map(m=>m.body).join('\n');
+ assert.ok(toClient.includes('رقم الفني')&&toClient.includes(hph),'العميل يستلم رقم الفني');
+ assert.ok(toHelper.includes('رقم العميل')&&toHelper.includes(cph),'الفني يستلم رقم العميل');
+ await o(`/agreements/${a}/finish-task`,'POST');
+ await h(`/agreements/${a}/labor`,'POST',{labor:300});
+ const row=(await h('/direct/'+cid+'/agreements')).j.find(x=>x.id===a);
+ assert.equal(row.fee_status,'due');assert.equal(row.platform_fee,30);
+});
