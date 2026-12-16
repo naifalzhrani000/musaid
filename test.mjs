@@ -1383,3 +1383,32 @@ assert.ok(await until(new RegExp('event: chat\\ndata: '+aid+'\\n'),5000),'وصل
 assert.ok(!/رسالة فورية/.test(buf),'محتوى الرسالة لا يُرسل في القناة');
 }finally{ac.abort()}
 });
+
+test('الإدارة: تعديل تخصص العميل والمقدم، مع الحدود وسجل التدقيق والصلاحية',async()=>{
+const admin=cl();await admin('/login','POST',{email:'admin@t.sa',password:'12345678'});
+{const d0=new DatabaseSync(DBF);if(!d0.prepare("SELECT 1 x FROM skill_categories WHERE name='قسم ثالث للاختبار'").get())d0.prepare("INSERT INTO skill_categories(name,sort) VALUES('قسم ثالث للاختبار',99)").run();d0.close()}
+const dc=new DatabaseSync(DBF);const [c1,c2,c3]=dc.prepare('SELECT id FROM skill_categories ORDER BY id LIMIT 3').all().map(x=>x.id);dc.close();assert.ok(c3,'ثلاثة أقسام على الأقل');
+const mk=async(tag,hp)=>{const o=await cl();await o('/register','POST',{name:'تخصص '+tag,email:'sp'+tag+'@t.sa',password:'12345678',terms:1,age:1,phone:ph(),city:'جدة'});await o('/profile','POST',{name:'تخصص '+tag,phone:ph()});await vfy(o);const id=(await o('/me')).j.user.id;if(hp)assert.equal((await admin('/admin/users/'+id+'/account-type','POST',{account_type:'helper',helper_type:'company',category_ids:[c1]})).s,200);return{o,id}};
+const secs=id=>{const d=new DatabaseSync(DBF);const r=d.prepare('SELECT category_id FROM user_sections WHERE user_id=? ORDER BY category_id').all(id).map(x=>x.category_id);d.close();return r};
+const cl1=await mk('c'),hp=await mk('h',1);
+// عميل
+assert.equal((await admin('/admin/users/'+cl1.id+'/sections','POST',{category_ids:[c1,c2]})).s,200);assert.deepEqual(secs(cl1.id),[c1,c2].sort((a,b)=>a-b));
+assert.equal((await admin('/admin/users/'+cl1.id+'/sections','POST',{category_ids:[]})).s,200,'العميل يجوز تفريغ تخصصه');assert.deepEqual(secs(cl1.id),[]);
+// مقدم/متجر
+assert.equal((await admin('/admin/users/'+hp.id+'/sections','POST',{category_ids:[]})).s,400,'المقدم يحتاج قسمًا');
+assert.equal((await admin('/admin/users/'+hp.id+'/sections','POST',{category_ids:[c1,c2,c3]})).s,400,'قسمان كحد أقصى');
+assert.equal((await admin('/admin/users/'+hp.id+'/sections','POST',{category_ids:[999999]})).s,400,'قسم غير موجود');
+assert.equal((await admin('/admin/users/'+hp.id+'/sections','POST',{category_ids:[c2]})).s,200);assert.deepEqual(secs(hp.id),[c2]);
+const prof=(await admin('/admin/users/'+hp.id+'/profile')).j;assert.deepEqual(prof.section_ids,[c2]);
+// التخصصات الفرعية خارج الأقسام الجديدة تُزال
+const d=new DatabaseSync(DBF);const sk=d.prepare('SELECT id,category_id FROM skills WHERE status=? AND category_id=?').get('approved',c2);const sk1=d.prepare('SELECT id FROM skills WHERE status=? AND category_id=?').get('approved',c1);
+if(sk&&sk1){d.prepare('INSERT OR IGNORE INTO user_skills(user_id,skill_id) VALUES(?,?)').run(hp.id,sk.id);d.prepare('INSERT OR IGNORE INTO user_skills(user_id,skill_id) VALUES(?,?)').run(hp.id,sk1.id)}d.close();
+assert.equal((await admin('/admin/users/'+hp.id+'/sections','POST',{category_ids:[c2]})).s,200);
+const d2=new DatabaseSync(DBF);const left=d2.prepare('SELECT skill_id FROM user_skills WHERE user_id=?').all(hp.id).map(x=>x.skill_id);const logged=d2.prepare("SELECT COUNT(*) n FROM audit_log WHERE action='user_sections' AND detail LIKE ?").get(hp.id+':%').n;d2.close();
+if(sk&&sk1){assert.ok(left.includes(sk.id));assert.ok(!left.includes(sk1.id),'تخصص خارج القسم أُزيل')}
+assert.ok(logged>=1,'سُجّل في سجل التدقيق');
+// الصلاحيات
+assert.equal((await hp.o('/admin/users/'+cl1.id+'/sections','POST',{category_ids:[c1]})).s,403,'غير المدير مرفوض');
+assert.equal((await cl()('/admin/users/'+cl1.id+'/sections','POST',{category_ids:[c1]})).s,401,'غير المسجّل مرفوض');
+assert.equal((await admin('/admin/users/999999/sections','POST',{category_ids:[c1]})).s,404);
+});
