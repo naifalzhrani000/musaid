@@ -32,7 +32,9 @@ export const cfg=(k,d=null)=>get('SELECT value FROM ai_config WHERE key=?',k)?.v
 export const setCfg=(k,v,by)=>run("INSERT INTO ai_config(key,value,updated_by,updated_at) VALUES(?,?,?,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_by=excluded.updated_by,updated_at=excluded.updated_at",k,String(v),by||null);
 export const envKilled=()=>process.env.AI_DISABLED==='1';
 export const isOn=()=>!envKilled()&&cfg('enabled','1')==='1';
-export const modeOf=m=>{const v=cfg('mode.'+m,'observe');return MODES.includes(v)?v:'observe'};
+// الوضع الافتراضي حين لا يضبطه المدير: العمليات والعملاء ينفّذون التذكيرات آليًا (أداتهم الوحيدة الآلية إشعار داخلي)، والرقابة تقترح وتنتظر موافقتك، والمالي والنمو قراءة فقط
+export const DEFAULT_MODE={ops:'auto',support:'auto',guard:'approval'};
+export const modeOf=m=>{const v=cfg('mode.'+m,DEFAULT_MODE[m]||'observe');return MODES.includes(v)?v:'observe'};
 export const dailyCap=()=>Math.max(0,Math.min(1000,parseInt(cfg('auto_daily_cap','40'),10)||0));
 export const pausedUntil=m=>{const v=cfg('paused.'+m);return v&&v>new Date().toISOString()?v:null};
 

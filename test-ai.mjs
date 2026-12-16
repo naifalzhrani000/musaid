@@ -23,7 +23,7 @@ test('الصلاحيات: المسارات للمدير فقط',async()=>{
   assert.equal((await u1('/admin/ai/overview')).s,403);assert.equal((await u1('/admin/ai/kill','POST',{on:true})).s,403);
   assert.equal((await u1('/admin/ai/chat','POST',{text:'ملخص'})).s,403);
   const r=await adm('/admin/ai/overview');assert.equal(r.s,200);
-  assert.equal(r.j.enabled,true);assert.deepEqual(r.j.managers.map(m=>m.mode),['observe','observe','observe','observe','observe']);
+  assert.equal(r.j.enabled,true);assert.deepEqual(r.j.managers.map(m=>m.mode),['approval','auto','auto','observe','observe']);
   assert.equal(r.j.cost.sar,0);assert.equal(r.j.cost.tokens,0);
 });
 
@@ -36,6 +36,7 @@ test('الأوضاع: قيود التصعيد',async()=>{
 });
 
 test('الرقابة (مراقبة فقط): تكتشف ولا تنفّذ',async()=>{
+  await adm('/admin/ai/mode','POST',{manager:'guard',mode:'observe'}); // الافتراضي «بعد الموافقة»، والاختبار يفحص المراقبة
   const iban='SA0380000000608010167519';
   db(d=>{for(const u of [u1.id,u2.id])d.prepare("INSERT INTO helper_extra(user_id,kind,number) VALUES(?,'iban',?)").run(u,iban)});
   const r=await adm('/admin/ai/run','POST',{manager:'guard'});assert.equal(r.s,200);assert.ok(r.j.every(x=>x.ok||x.skipped));
@@ -72,6 +73,7 @@ test('لا يقيّد الذكاء حساب المدير ولا الموظف',as
 });
 
 test('العمليات: تذكير تلقائي مرة واحدة ثم تصعيد، ولا تكرار',async()=>{
+  await adm('/admin/ai/mode','POST',{manager:'ops',mode:'observe'}); // الافتراضي آلي، والاختبار يبدأ من المراقبة
   const id=agr(u3.id,u4.id,300,'pending',{created:'-6 days'});
   await adm('/admin/ai/run','POST',{manager:'ops'}); // مراقبة: نتيجة + محاكاة بلا إشعار
   assert.equal(nots(u4.id).length,0);
@@ -172,4 +174,17 @@ test('حدود ثابتة في الكود: لا أداة مالية ولا كت�
   for(const f of files){const s=readFileSync(join(dir,f),'utf8');
     assert.ok(!/(INSERT\s+(OR\s+\w+\s+)?INTO|UPDATE|DELETE\s+FROM)\s+(agreements|agreement_commissions|platform_invoices|points_ledger|expenses|helper_extra)\b/i.test(s),f+': كتابة على جدول مالي');
     assert.ok(!/\bfetch\(|https?:\/\/api\./.test(s),f+': اتصال خارجي غير مسموح');}
+});
+
+test('التشغيل الذاتي: ملخص يومي للمدير، وإغلاق الحالات المنخفضة القديمة فقط، ومراقبة النسخ مسجّلة',async()=>{
+  const ids=db(d=>{const ins=d.prepare("INSERT INTO ai_findings(manager,kind,severity,title,reason,status,dedupe_key,created_at) VALUES('ops','t_old',?,?,'سبب',?,?,datetime('now','-40 days'))");
+    return [ins.run('low','قديمة منخفضة','open','t:old:low').lastInsertRowid,ins.run('high','قديمة عالية','open','t:old:high').lastInsertRowid,ins.run('low','بانتظار الموافقة','pending','t:old:pend').lastInsertRowid].map(Number)});
+  const before=nots(adm.id).filter(x=>x.text.startsWith('ملخص اليوم')).length;
+  assert.equal((await adm('/admin/ai/reports','POST',{kind:'daily'})).s,200);
+  const st=id=>db(d=>d.prepare('SELECT status FROM ai_findings WHERE id=?').get(id).status);
+  assert.equal(st(ids[0]),'dismissed','المنخفضة القديمة تُغلق');assert.equal(st(ids[1]),'open','العالية لا تُمس');assert.equal(st(ids[2]),'pending','ما ينتظر الموافقة لا يُمس');
+  assert.equal(nots(adm.id).filter(x=>x.text.startsWith('ملخص اليوم')).length,before+1,'وصل ملخص يومي واحد');
+  assert.ok(audits("action='findings_expire'").length>=1,'الإغلاق الآلي مسجّل');
+  assert.ok((await adm('/admin/ai/jobs')).j.some(x=>x.job==='ops.backup_watch'),'مهمة مراقبة النسخ موجودة');
+  assert.equal((await adm('/admin/ai/run','POST',{job:'ops.backup_watch'})).s,200);
 });

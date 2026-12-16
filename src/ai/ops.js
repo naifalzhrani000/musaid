@@ -1,11 +1,20 @@
 // مدير العمليات: متابعة دورة الطلب (اتفاق ← إنجاز ← إغلاق) بالتذكير ثم التصعيد، وفحص سلامة الحالات.
 // التذكيرات إشعارات داخل المنصة فقط (بلا بريد، فلا تكلفة). لا يغيّر حالة أي طلب.
+import fs from 'node:fs';
+import path from 'node:path';
 import {helperOf,clientOf} from '../core.js';
+const BACKUP_DIR=()=>process.env.BACKUP_DIR||path.join(path.dirname(path.resolve(process.env.DB_FILE||'data.db')),'backups');
 
 const ageDays=ts=>ts?(Date.now()-new Date(String(ts).replace(' ','T')+'Z').getTime())/864e5:0;
 const remindersSent=(c,refs)=>c.get("SELECT COUNT(*) n FROM ai_audit WHERE refs=? AND mode='auto' AND result LIKE 'ok:%'",refs).n;
 
 export const rules={
+  // مراقبة النسخ الاحتياطي: قراءة أسماء الملفات وأوقاتها فقط، بلا أي تعديل
+  backup_watch:{title:'مراقبة النسخ الاحتياطي',interval:180,params:{max_hours:26},run(c){
+    let newest=0;try{for(const f of fs.readdirSync(BACKUP_DIR()))if(/^backup-.*\.db$/.test(f)){const t=fs.statSync(path.join(BACKUP_DIR(),f)).mtimeMs;if(t>newest)newest=t}}catch{}
+    const hours=newest?(Date.now()-newest)/36e5:Infinity;
+    if(hours>c.params.max_hours)c.raise({kind:'backup_stale',severity:'high',title:newest?`لا توجد نسخة احتياطية منذ ${Math.floor(hours)} ساعة`:'لا توجد أي نسخة احتياطية',reason:'النسخ اليومي لم يعمل كما يجب. افحص الخادم وخدمة النسخ قبل أي شيء آخر.',evidence:{hours:Number.isFinite(hours)?Math.round(hours):null},dedupe:'backup_stale:'+new Date().toISOString().slice(0,10)});
+  }},
   unanswered_chats:{title:'تذكير بالرسائل التي لم تُرد عليها',interval:60,params:{hours:24,gap_days:2},run(c){
     const P=c.params;
     for(const m of c.all("SELECT l.id mid,l.to_id who,l.from_id peer FROM direct_messages l WHERE l.id=(SELECT MAX(x.id) FROM direct_messages x WHERE (x.from_id=l.from_id AND x.to_id=l.to_id) OR (x.from_id=l.to_id AND x.to_id=l.from_id)) AND l.created_at<datetime('now',?) AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.blocker_id=l.from_id AND b.blocked_id=l.to_id) OR (b.blocker_id=l.to_id AND b.blocked_id=l.from_id)) ORDER BY l.id LIMIT 200",'-'+P.hours+' hours')){

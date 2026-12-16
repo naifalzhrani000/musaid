@@ -1740,3 +1740,15 @@ header .logo .wm,#nav .logo .wm{display:block;height:26px;width:auto}
 .bav{object-fit:contain;padding:9px 5px!important}
 body:has(.home-hero) .home-hero .hero-mark{-webkit-mask:none!important;mask:none!important;background:url(/brand-full.png) center/contain no-repeat!important;width:190px!important;height:140px!important}
 @media screen and (min-width:901px){body:not(:has(.mg-shell)) #nav .logo .wm{height:32px}body:has(.home-hero) .home-hero .hero-mark{width:230px!important;height:168px!important}}
+
+/* لوحة الإدارة: الشعار الموحّد وشريط القرارات */
+.mg-word{height:26px!important;width:auto!important;background:none!important;padding:0!important;border-radius:0!important}
+.mg-brand-side .mg-word{height:30px!important}
+.mg-badge{font-size:12px;font-weight:600;color:#fff;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:3px 10px;white-space:nowrap}
+.mg-brand-side{flex-direction:column;align-items:flex-start;gap:8px}
+.mg-decide{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:0 0 16px;padding:14px 16px;border-radius:14px;background:#eef8f1;border:1px solid #bfe3cb;color:#1d5b33;text-decoration:none}
+.mg-decide b{font-size:16px}.mg-decide span{font-size:14px}
+.mg-decide.on{background:#fff4e0;border-color:#f0c77a;color:#7a4a00}
+.mg-decide em{font-style:normal;margin-inline-start:auto;font-weight:600}
+.mg-shell.mg-dark .mg-decide{background:#1d2a22;border-color:#2f5a3c;color:#bfe8cc}.mg-shell.mg-dark .mg-decide.on{background:#2e2414;border-color:#7a5a1f;color:#f5d59a}
+@media (max-width:520px){.mg-word{height:22px!important}.mg-badge{font-size:11px;padding:2px 8px}}

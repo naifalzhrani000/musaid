@@ -1,5 +1,5 @@
 // المدير العام (Orchestrator): جدولة المهام، تشغيل المدراء، التقارير، وواجهة الأوامر بالعربية.
-import {db,all,get,run,err,audit,tx} from '../core.js';
+import {db,all,get,run,err,audit,tx,notify} from '../core.js';
 import {META,MODES,MODE_AR,cfg,setCfg,isOn,envKilled,modeOf,dailyCap,pausedUntil,aiAudit,makeCtx,verifyChain} from './kernel.js';
 import * as guard from './guard.js';
 import * as support from './support.js';
@@ -139,7 +139,14 @@ export const buildReport=kind=>{
     `المنصة: ${d.platform.orders_new} طلبات جديدة، ${d.platform.orders_completed} مكتملة، ${d.platform.disputes_new} نزاعات جديدة، ${d.platform.reports_open} بلاغات مفتوحة`,
     `التكلفة التشغيلية للذكاء: 0 ريال (لا رموز ولا مزود خارجي)`];
   const id=Number(run('INSERT INTO ai_reports(kind,period_from,period_to,summary,data) VALUES(?,?,?,?,?)',kind,from,new Date().toISOString(),lines.join('\n'),JSON.stringify(d)).lastInsertRowid);
-  if(kind==='daily'){run("DELETE FROM ai_runs WHERE started_at<datetime('now','-60 days')")}
+  if(kind==='daily'){run("DELETE FROM ai_runs WHERE started_at<datetime('now','-60 days')");
+    // الحالات المنخفضة المفتوحة منذ 30 يومًا دون قرار تُغلق آليًا، ولا يُمس ما ينتظر موافقتك
+    const old=all("SELECT id FROM ai_findings WHERE status='open' AND severity IN ('info','low') AND created_at<datetime('now','-30 days') LIMIT 500");
+    for(const f of old)run("UPDATE ai_findings SET status='dismissed',decided_at=datetime('now'),decision_note='أُغلقت آليًا لمرور 30 يومًا' WHERE id=?",f.id);
+    if(old.length)aiAudit({manager:'orchestrator',action:'findings_expire',mode:'auto',target:null,reason:'حالات منخفضة مضى عليها 30 يومًا',refs:null,result:'ok:'+old.length});
+    // ملخص يومي واحد للمدراء: ما فعله النظام وما ينتظر قرارهم
+    for(const a of all("SELECT id FROM users WHERE role='admin' AND active=1"))notify(a.id,`ملخص اليوم: ${d.auto_actions} إجراء آلي، ${d.pending_now} بانتظار قرارك، ${sev('high')} حالة عالية الخطورة`,'#/manage/ai',{mail:false});
+  }
   return{id,summary:lines.join('\n'),data:d};
 };
 
