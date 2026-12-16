@@ -1338,3 +1338,32 @@ test('بدء المهمة المباشر بلا سعر: ملاحظات بالت�
  const t2=(await h('/direct/'+cid+'/task/'+r2.j.id)).j;assert.ok(!t2.messages.some(m=>m.body==='السلام عليكم'),'المهمة الثانية لا تحمل رسائل الأولى');assert.equal(t2.agreement.platform_fee,10);
  assert.equal((await cl()('/direct/'+hid+'/task/'+id)).s,401);
 });
+
+test('المرفقات تُحفظ على القرص لا داخل القاعدة، وتُعرض بنفس المحتوى',async()=>{
+const {readFileSync}=await import('node:fs');const {dirname}=await import('node:path');
+const c=await reg('ondisk1');const body=Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]),Buffer.from('محتوى صورة للاختبار')]);
+const id=(await c('/upload','POST',{data:'data:image/png;base64,'+body.toString('base64')})).j.id;assert.ok(id,'رُفعت الصورة');
+const f=join(dirname(DBF),'files',String(id));assert.ok(existsSync(f),'الملف موجود على القرص');assert.ok(readFileSync(f).equals(body),'محتوى الملف مطابق');
+const d=new DatabaseSync(DBF);const row=d.prepare('SELECT LENGTH(data) n,size,on_disk FROM attachments WHERE id=?').get(id);d.close();
+assert.equal(row.n,0,'لا محتوى داخل القاعدة');assert.equal(row.size,body.length);assert.equal(row.on_disk,1);
+const r=await fetch(B+'/api/files/'+id,{headers:{cookie:(await (async()=>{const x=await fetch(B+'/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:'ondisk1@t.sa',password:'12345678'})});return x.headers.get('set-cookie').split(';')[0]})())}});
+assert.equal(r.status,200);assert.ok(Buffer.from(await r.arrayBuffer()).equals(body),'العرض يعيد نفس المحتوى');
+assert.equal((await fetch(B+'/api/files/'+id)).status,403,'غير المالك لا يرى المرفق الخاص');
+});
+
+test('ترحيل المرفقات القديمة من القاعدة إلى القرص عند التشغيل، ونسخها مع النسخ الاحتياطي',async()=>{
+const {readFileSync}=await import('node:fs');
+const dbf=join(tmpdir(),'mig'+Date.now()+'.db'),fdir=join(tmpdir(),'migf'+Date.now()),bdir=join(tmpdir(),'migb'+Date.now());
+const env={...process.env,RESEND_API_KEY:'',PORT:3992,DB_FILE:dbf,FILES_DIR:fdir,BACKUP_DIR:bdir,BACKUP_EVERY_SECONDS:'60',ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'test-token'};
+let s=spawn('node',['server.js'],{env,stdio:'ignore'});await waitForHealth(3992,s);s.kill();await new Promise(r=>s.once('exit',r));
+const legacy=Buffer.from('رسالة صوتية قديمة داخل القاعدة');
+let d=new DatabaseSync(dbf);const id=Number(d.prepare("INSERT INTO attachments(user_id,mime,data,on_disk) VALUES(999,'audio/webm',?,0)").run(legacy).lastInsertRowid);d.close();
+s=spawn('node',['server.js'],{env,stdio:'ignore'});
+try{await waitForHealth(3992,s);
+d=new DatabaseSync(dbf);const row=d.prepare('SELECT LENGTH(data) n,size,on_disk FROM attachments WHERE id=?').get(id);d.close();
+assert.equal(row.on_disk,1,'نُقل إلى القرص');assert.equal(row.n,0,'فُرّغ من القاعدة');assert.equal(row.size,legacy.length);
+assert.ok(readFileSync(join(fdir,String(id))).equals(legacy),'المحتوى المنقول مطابق');
+const bf=join(bdir,'files',String(id));const dl=Date.now()+25000;while(!existsSync(bf)&&Date.now()<dl)await new Promise(r=>setTimeout(r,300));
+assert.ok(existsSync(bf),'المرفق منسوخ مع النسخة الاحتياطية');assert.ok(readFileSync(bf).equals(legacy));
+}finally{s.kill()}
+});

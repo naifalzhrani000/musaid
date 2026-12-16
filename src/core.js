@@ -135,6 +135,21 @@ for(const s of [
 try{db.exec('PRAGMA analysis_limit=400;ANALYZE')}catch{}
 const err=(s,m)=>Object.assign(new Error(m),{s});
 const tx=f=>{db.exec('BEGIN IMMEDIATE');try{const r=f();db.exec('COMMIT');return r}catch(e){db.exec('ROLLBACK');throw e}};
+// ---- ملفات المرفقات على القرص (بدل حفظ محتواها داخل القاعدة) ----
+// في الإنتاج: /var/data/musleh/files | محليًا: مجلد files بجانب القاعدة. القاعدة تحفظ النوع والحجم والمالك فقط.
+const FILES_DIR=process.env.FILES_DIR||path.join(path.dirname(path.resolve(DB_PATH)),'files');
+fs.mkdirSync(FILES_DIR,{recursive:true,mode:0o700});
+for(const [c,t] of [['size','INT'],['on_disk','INT NOT NULL DEFAULT 0']])if(!db.prepare("SELECT 1 x FROM pragma_table_info('attachments') WHERE name=?").get(c))db.exec(`ALTER TABLE attachments ADD COLUMN ${c} ${t}`);
+const fileAt=id=>path.join(FILES_DIR,String(+id));
+// كتابة آمنة: ملف مؤقت ثم fsync ثم إعادة تسمية، فلا يبقى ملف نصف مكتوب باسم نهائي
+const writeFileSafe=(id,buf)=>{const f=fileAt(id),t=f+'.tmp';const fd=fs.openSync(t,'w',0o600);try{fs.writeSync(fd,buf);fs.fsyncSync(fd)}finally{fs.closeSync(fd)}fs.renameSync(t,f)};
+const saveFile=(uid,mime,buf)=>{const id=Number(run('INSERT INTO attachments(user_id,mime,data,size,on_disk) VALUES(?,?,?,?,1)',uid,mime,Buffer.alloc(0),buf.length).lastInsertRowid);try{writeFileSafe(id,buf)}catch(e){run('DELETE FROM attachments WHERE id=?',id);throw e}return id};
+const readFile=a=>a.on_disk?fs.readFileSync(fileAt(a.id)):a.data;
+// نقل المرفقات القديمة من القاعدة إلى القرص، صفًّا صفًّا. لا يُفرَّغ محتوى الصف إلا بعد أن يُكتب الملف ويُقرأ ويطابق.
+const migrateFiles=()=>{let n=0;for(const a of all("SELECT id,data FROM attachments WHERE on_disk=0 AND LENGTH(data)>0")){try{writeFileSafe(a.id,a.data);if(!fs.readFileSync(fileAt(a.id)).equals(a.data))throw new Error('عدم تطابق');run('UPDATE attachments SET on_disk=1,size=?,data=? WHERE id=? AND on_disk=0',a.data.length,Buffer.alloc(0),a.id);n++}catch(e){console.error('files: تعذر نقل المرفق',a.id,e.message)}}if(n)console.log('files: نُقل',n,'مرفقًا من القاعدة إلى',FILES_DIR);return n};
+migrateFiles();
+// حذف الملفات اليتيمة: ملف على القرص لا صف له في القاعدة (بعد حذف حساب أو رسالة)، ومضى عليه ساعة على الأقل
+const sweepFiles=()=>{let n=0;const cut=Date.now()-3600e3;for(const x of fs.readdirSync(FILES_DIR)){const m=/^(\d+)(\.tmp)?$/.exec(x);if(!m)continue;const p=path.join(FILES_DIR,x);let st;try{st=fs.statSync(p)}catch{continue}if(st.mtimeMs>cut)continue;if(m[2]||!get('SELECT 1 x FROM attachments WHERE id=?',+m[1])){try{fs.unlinkSync(p);n++}catch{}}}return n};
 const hash=p=>{const s=crypto.randomBytes(16).toString('hex');return s+':'+crypto.scryptSync(p,s,64).toString('hex')};
 const check=(p,h)=>{try{const [s,x]=String(h||'').split(':');if(!s||!x)return false;const a=crypto.scryptSync(p,s,64),b=Buffer.from(x,'hex');return b.length===a.length&&crypto.timingSafeEqual(a,b)}catch{return false}};
 // scrypt غير المتزامن يعمل في خيوط النظام فلا يجمّد الخادم أثناء موجات الدخول والتسجيل؛ ونحدّ عدد العمليات المتوازية وطابور الانتظار
@@ -308,7 +323,7 @@ const cityOpen=city=>{
 
 // مسافة مباشرة بالكيلومتر بين نقطتين (Haversine)، تُقرَّب لأقرب 0.1
 const distKm=(a,b,c2,d)=>{if([a,b,c2,d].some(v=>v==null||!Number.isFinite(+v)))return null;const r=x=>x*Math.PI/180,dl=r(c2-a),dn=r(d-b),h=Math.sin(dl/2)**2+Math.cos(r(a))*Math.cos(r(c2))*Math.sin(dn/2)**2;return Math.round(12742*Math.asin(Math.sqrt(h))*10)/10};
-export {distKm,pushCfg,pushKeyProblem,pushTest,verified,cityCoverage,cityOpen,CITY_OPEN_PCT,macOf,DB_PATH, notifyEmail, RESTORE_PENDING, route, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, chatUnreadOf, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, PV, TERMS_VERSION, VERIFY_REQUIRED, cleanSections, hesc, issueVerify, own, pledgeBody, resolveSkills, saveSections, saveSpecialties, sendMail, sha, ACT, applyPenalty, blocked, cleanSearch, hx, likeEsc, matchSections, msgMailAt, notifyMessageMail, stripAl, toksOf, hitOr429, otpCode, otpLocked, otpFail, can, helperOf, clientOf, ensureCommission, commissionPctFor, COMMISSION_PCT, syncCashHold, safeLink, vacuumTo, backupTo, hashAsync, checkAsync};
+export {FILES_DIR, saveFile, readFile, migrateFiles, sweepFiles, distKm,pushCfg,pushKeyProblem,pushTest,verified,cityCoverage,cityOpen,CITY_OPEN_PCT,macOf,DB_PATH, notifyEmail, RESTORE_PENDING, route, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, chatUnreadOf, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, PV, TERMS_VERSION, VERIFY_REQUIRED, cleanSections, hesc, issueVerify, own, pledgeBody, resolveSkills, saveSections, saveSpecialties, sendMail, sha, ACT, applyPenalty, blocked, cleanSearch, hx, likeEsc, matchSections, msgMailAt, notifyMessageMail, stripAl, toksOf, hitOr429, otpCode, otpLocked, otpFail, can, helperOf, clientOf, ensureCommission, commissionPctFor, COMMISSION_PCT, syncCashHold, safeLink, vacuumTo, backupTo, hashAsync, checkAsync};
 
 // تنظيف محاولات الدخول القديمة عند التشغيل (الجدول كان ينمو بلا حد)
 try{run('DELETE FROM login_attempts WHERE t<?',Date.now()-864e5)}catch{}
