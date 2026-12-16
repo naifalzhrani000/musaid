@@ -1109,6 +1109,15 @@ assert.equal(r.status,200,'i18n-en.js يجب أن يُقدَّم');
 assert.ok(/javascript/.test(r.headers.get('content-type')||''),'نوع المحتوى JavaScript');
 });
 
+test('الترجمة الإنجليزية: لا تُحمَّل للزائر العربي، ويحمّلها مُحمِّل اللغة عند الحاجة فقط',async()=>{
+const html=await(await fetch('http://localhost:3999/')).text();
+assert.ok(!/<script[^>]*\ssrc="\/i18n-en\.js/.test(html),'لا وسم سكربت مباشر لقاموس الإنجليزية في الصفحة');
+const m=/<script src="(\/lang-boot\.js[^"]*)" data-src="(\/i18n-en\.js[^"]*)"/.exec(html);
+assert.ok(m,'مُحمِّل اللغة يحمل رابط القاموس');
+assert.equal((await fetch('http://localhost:3999'+m[1])).status,200);
+assert.equal((await fetch('http://localhost:3999'+m[2])).status,200,'القاموس ما زال يُقدَّم');
+});
+
 test('خصم الدفع: يطبّقه العميل على رابط الدفع بعد وصوله، ويعاد حساب الإجمالي مرة واحدة فقط',async()=>{
 const cat=(await cl()('/skills')).j.categories.find(c=>c.name==='سباكة').id;
 const o=cl();await o('/register','POST',{name:'عميل خصم',email:'dscclient@t.sa',password:'12345678',terms:1,age:1,phone:ph(),city:'جدة'});await verifyEmail(o);await o('/profile','POST',{name:'عميل خصم',phone:'0500020202'});
