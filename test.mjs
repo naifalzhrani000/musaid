@@ -1367,3 +1367,19 @@ const bf=join(bdir,'files',String(id));const dl=Date.now()+25000;while(!existsSy
 assert.ok(existsSync(bf),'المرفق منسوخ مع النسخة الاحتياطية');assert.ok(readFileSync(bf).equals(legacy));
 }finally{s.kill()}
 });
+
+test('SSE: الطرف الآخر يُبلَّغ فور وصول رسالة، وغير المسجّل يُرفض',async()=>{
+assert.equal((await fetch(B+'/api/stream')).status,401,'لا قناة بلا تسجيل دخول');
+const a=await reg('sse1'),b=await reg('sse2');const aid=(await a('/me')).j.user.id,bid=(await b('/me')).j.user.id;
+const ck=(await fetch(B+'/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:'sse2@t.sa',password:'12345678'})})).headers.get('set-cookie').split(';')[0];
+const ac=new AbortController();const r=await fetch(B+'/api/stream',{headers:{cookie:ck},signal:ac.signal});
+assert.equal(r.status,200);assert.match(r.headers.get('content-type'),/text\/event-stream/);
+const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
+const until=async(re,ms)=>{const end=Date.now()+ms;while(Date.now()<end){const t=new Promise(ok=>setTimeout(()=>ok({timeout:1}),end-Date.now()));const x=await Promise.race([rd.read(),t]);if(x.timeout||x.done)break;buf+=dec.decode(x.value);if(re.test(buf))return true}return re.test(buf)};
+try{
+assert.ok(await until(/: open/,3000),'القناة فُتحت');
+assert.equal((await a('/direct/'+bid,'POST',{body:'رسالة فورية'})).s,200);
+assert.ok(await until(new RegExp('event: chat\\ndata: '+aid+'\\n'),5000),'وصل إشعار تغيّر المحادثة مع المرسل');
+assert.ok(!/رسالة فورية/.test(buf),'محتوى الرسالة لا يُرسل في القناة');
+}finally{ac.abort()}
+});
