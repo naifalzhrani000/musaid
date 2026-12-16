@@ -1752,3 +1752,114 @@ body:has(.home-hero) .home-hero .hero-mark{-webkit-mask:none!important;mask:none
 .mg-decide em{font-style:normal;margin-inline-start:auto;font-weight:600}
 .mg-shell.mg-dark .mg-decide{background:#1d2a22;border-color:#2f5a3c;color:#bfe8cc}.mg-shell.mg-dark .mg-decide.on{background:#2e2414;border-color:#7a5a1f;color:#f5d59a}
 @media (max-width:520px){.mg-word{height:22px!important}.mg-badge{font-size:11px;padding:2px 8px}}
+
+/* ===== تحسين الصفحة الرئيسية (الجوال أولًا) ===== */
+body:has(.home-hero) .home-hero p{display:block;font-size:15px;line-height:1.6;color:var(--mu);margin:10px auto 22px;max-width:300px}
+body:has(.home-hero) .home-hero h1{font-weight:700;letter-spacing:-.2px}
+body:has(.home-hero) .home-hero .chip{background:#fff;border:1px solid #e4def5;border-radius:14px;padding:10px 12px;gap:10px;font-size:14px;color:var(--t);box-shadow:0 1px 2px rgba(60,40,140,.05);transition:border-color .15s,box-shadow .15s,transform .15s;text-align:start}
+body:has(.home-hero) .home-hero .chip-ic{flex:0 0 auto;width:34px;height:34px;display:inline-grid;place-items:center;border-radius:10px;background:var(--ml);font-size:17px}
+body:has(.home-hero) .home-hero .chip:active{transform:scale(.98);border-color:var(--m)}
+body:has(.home-hero) .home-hero .chip:focus-visible{outline:none;box-shadow:var(--ring)}
+body:has(.home-hero) .chat-wrap .chat-in{background:#fff;border:1px solid #d8d1ed;box-shadow:0 6px 20px rgba(60,40,140,.08)}
+body:has(.home-hero) .chat-wrap .chat-in:focus-within{border-color:var(--m);box-shadow:0 0 0 3px rgba(138,108,255,.18),0 6px 20px rgba(60,40,140,.08)}
+body:has(.home-hero) .chat-in .send{background:var(--g);color:#fff;width:46px;height:46px;border-radius:50%;flex:0 0 auto;transition:transform .15s,background .15s}
+body:has(.home-hero) .chat-in .send:active{transform:scale(.94)}
+body:has(.home-hero) .chat-in .send:focus-visible{outline:none;box-shadow:var(--ring)}
+@media (hover:hover){body:has(.home-hero) .home-hero .chip:hover{border-color:var(--m);box-shadow:0 6px 16px rgba(83,49,182,.12)}body:has(.home-hero) .chat-in .send:hover{background:#45289c}}
+@media (prefers-reduced-motion:reduce){body:has(.home-hero) .home-hero .chip,body:has(.home-hero) .chat-in .send{transition:none}body:has(.home-hero) .home-hero .chip:active,body:has(.home-hero) .chat-in .send:active{transform:none}}
+
+/* ===== تحسين صفحة المتجر (ألوان الهوية) ===== */
+.ci{background:var(--bg)}
+.ci-top{background:rgba(251,250,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--b)}
+.ci-top b{color:var(--t);font-weight:700}
+.ci-back{color:var(--g);box-shadow:0 1px 3px rgba(60,40,140,.12)}
+.ci-back:focus-visible,.ci-act:focus-visible .ci-ic{outline:none;box-shadow:var(--ring)}
+.ci-hero{padding:28px 16px 16px;background:linear-gradient(180deg,var(--ml) 0,var(--bg) 100%)}
+.ci-av{width:112px;height:112px;background:#fff;color:var(--g);border:4px solid #fff;box-shadow:0 6px 20px rgba(83,49,182,.18)}
+.ci-hero h1{color:var(--t);font-weight:800;font-size:24px}
+.ci-hero p{color:var(--mu)}
+.ci-act{color:var(--g)}
+.ci-ic{background:#fff;border:1px solid var(--b);box-shadow:0 2px 6px rgba(60,40,140,.08);transition:transform .15s,border-color .15s}
+.ci-act:active .ci-ic{transform:scale(.94);border-color:var(--m)}
+.ci-act small{color:var(--t);font-weight:600}
+.ci-card{border:1px solid var(--b);border-radius:16px;box-shadow:0 1px 3px rgba(60,40,140,.05);padding:8px 16px 14px}
+.ci-card h3{color:var(--g);font-weight:700;font-size:15px}
+.ci-card p,.ci-row b{color:var(--t)}
+.ci-row{border-top-color:#f0ecfa}
+.ci-row small,.ci-muted{color:var(--mu)}
+.ci-av-s{background:var(--ml);color:var(--g)}
+.ci-form input{border-color:var(--b)}
+.ci-form input:focus-visible{outline:none;border-color:var(--m);box-shadow:var(--ring)}
+@media (hover:hover){.ci-act:hover .ci-ic{border-color:var(--m)}}
+@media (prefers-reduced-motion:reduce){.ci-ic{transition:none}.ci-act:active .ci-ic{transform:none}}
+
+/* ===== تحسين المحادثة (ألوان الهوية) ===== */
+body.dchat-mode{background:#f6f4fc;background-image:radial-gradient(rgba(83,49,182,.06) 1px,transparent 1px);background-size:18px 18px}
+body.dchat-mode .dc-top{background:rgba(255,255,255,.94);backdrop-filter:blur(8px);box-shadow:0 1px 0 var(--b)}
+body.dchat-mode .dc-title b{color:var(--t);font-weight:700}
+body.dchat-mode .dc-back{color:var(--g)}
+body.dchat-mode .dc-logo{background:var(--ml);color:var(--g)}
+body.dchat-mode .dc-bub{border-radius:16px;padding:8px 12px;line-height:1.55;color:var(--t);box-shadow:0 1px 2px rgba(60,40,140,.08)}
+body.dchat-mode .dc-row.them .dc-bub{border-top-left-radius:6px}
+body.dchat-mode .dc-row.me .dc-bub{background:#e7e1fb;border-top-right-radius:6px}
+body.dchat-mode .dc-time{color:var(--mu)}
+body.dchat-mode .dc-ticks{color:var(--m)}
+body.dchat-mode #dform{background:#fff;border:1px solid #d8d1ed;border-radius:999px;margin:6px 10px calc(10px + env(safe-area-inset-bottom,0px));padding:4px;box-shadow:0 6px 20px rgba(60,40,140,.08)}
+body.dchat-mode #dform:focus-within{border-color:var(--m);box-shadow:0 0 0 3px rgba(138,108,255,.18),0 6px 20px rgba(60,40,140,.08)}
+body.dchat-mode #dform input{background:transparent;border:0}
+body.dchat-mode #dform input:focus-visible{outline:none}
+body.dchat-mode .dc-attach{color:var(--mu)}
+body.dchat-mode .dc-send{background:var(--g);transition:transform .15s,background .15s}
+body.dchat-mode .dc-send:active{transform:scale(.94)}
+body.dchat-mode .dc-send:focus-visible,body.dchat-mode .dc-attach:focus-visible,body.dchat-mode .dc-back:focus-visible,body.dchat-mode .dc-sug:focus-visible{outline:none;box-shadow:var(--ring)}
+body.dchat-mode .dc-sug{border-color:#e4def5;color:var(--g)}
+@media (hover:hover){body.dchat-mode .dc-send:hover{background:#45289c}body.dchat-mode .dc-sug:hover{border-color:var(--m);background:var(--ml)}}
+@media (prefers-reduced-motion:reduce){body.dchat-mode .dc-send{transition:none}body.dchat-mode .dc-send:active{transform:none}}
+
+/* ===== تحسين لوحة الإدارة ===== */
+/* رأس الصفحة الفارغ كان يترك شريطًا خاليًا بحدّ سفلي */
+body .mg-shell .mg-page-head:empty{display:none!important}
+/* العنوان يأخذ مساحته، وقائمة المدة بعرض مناسب لا تضغطه */
+body .mg-shell .welcome-row{flex-wrap:wrap;align-items:flex-end;gap:12px 20px}
+@media (min-width:641px){body .mg-shell .welcome-row>div{flex:1 1 280px;min-width:0}}
+body .mg-shell .welcome-row>.pill-select{flex:0 0 auto;width:auto;min-width:160px;max-width:240px}
+/* البطاقات لا توزّع الفراغ بين محتواها حين تطول بجوار بطاقة أطول */
+body .mg-shell .hm-grid{align-items:start}
+body .mg-shell .hm-grid>.panel{align-content:start}
+body .mg-shell:not(.mg-dark) .panel{border:1px solid var(--b);border-radius:16px;box-shadow:0 1px 3px rgba(60,40,140,.05)}
+body .mg-shell .sec-h{min-height:0}
+@media (max-width:640px){body .mg-shell .welcome-row>.pill-select{max-width:none;width:100%}}
+/* الشريط الجانبي يبقى ثابتًا عند التمرير في الشاشات الكبيرة (كان inset:auto يلغي top:0) */
+@media (min-width:901px){body .mg-shell .mg-tabs{top:0!important;bottom:auto!important}}
+/* زر حذف الكلمة داخل الشارة: كان عرضه 8px فقط، صار هدفًا مريحًا للمس */
+body .mg-shell .mg-chip{display:inline-flex;align-items:center;gap:4px}
+body .mg-shell .mg-chip>button{width:28px;height:28px;min-height:28px;display:inline-grid;place-items:center;border-radius:50%;margin-inline-end:-6px;font-size:16px;line-height:1;cursor:pointer;transition:background .15s}
+body .mg-shell .mg-chip>button:hover{background:rgba(138,43,43,.1)}
+body .mg-shell .mg-chip>button:focus-visible{outline:none;box-shadow:var(--ring)}
+
+/* ===== الوضع الداكن في لوحة الإدارة: نصوص وعناصر بقيت بألوان الوضع الفاتح ===== */
+body .mg-shell.mg-dark .mg-main h2,body .mg-shell.mg-dark .mg-main h3,body .mg-shell.mg-dark .mg-main h4{color:var(--ad-text)!important}
+body .mg-shell.mg-dark .mg-main label{color:var(--ad-text)!important}
+body .mg-shell.mg-dark .mg-main b:not([class]),body .mg-shell.mg-dark .mg-main strong:not([class]){color:inherit!important}
+body .mg-shell.mg-dark .mg-main .empty{background:var(--ad-surface-2)!important;color:var(--ad-muted)!important;border-color:var(--ad-border)!important}
+body .mg-shell.mg-dark .mg-main .notice{background:var(--ad-warn-bg)!important;color:var(--ad-warn-tx)!important;border-color:transparent!important}
+body .mg-shell.mg-dark .mg-main .mg-chip{background:var(--ad-surface-2)!important;color:var(--ad-text)!important;border-color:var(--ad-border)!important}
+body .mg-shell.mg-dark .mg-main .mg-chip>button{color:var(--ad-bad-tx)!important}
+body .mg-shell.mg-dark .mg-main .mg-chip>button:hover{background:var(--ad-bad-bg)!important}
+body .mg-shell.mg-dark .mg-main button:not([class]):not(:disabled){background:var(--ad-surface-2);color:var(--ad-text);border-color:var(--ad-border)}
+body .mg-shell.mg-dark .mg-main .mon-banner.b-ok{background:var(--ad-surface-2)!important;color:var(--ad-ok)!important;border-color:var(--ad-border)!important}
+body .mg-shell.mg-dark .mg-main .mon-banner.b-warn{background:var(--ad-warn-bg)!important;color:var(--ad-warn-tx)!important}
+body .mg-shell.mg-dark .mg-main .mon-banner.b-crit{background:var(--ad-bad-bg)!important;color:var(--ad-bad-tx)!important}
+body .mg-shell.mg-dark .mg-main .mon-banner small{color:var(--ad-muted)!important}
+body .mg-shell.mg-dark .mg-main .mon-lv{background:var(--ad-surface-2)!important;color:var(--ad-ok)!important}
+body .mg-shell.mg-dark .mg-main td a:not([class]),body .mg-shell.mg-dark .mg-main p a:not([class]),body .mg-shell.mg-dark .mg-main li a:not([class]){color:var(--ad-ok)!important}
+/* بطاقات الإحصاء الملونة (.stat s-red/s-blue/s-violet/s-lilac) كانت تبقى بيضاء في الوضع الداكن */
+body .mg-shell.mg-dark .mg-main .stat{background:var(--ad-surface)!important;border-color:var(--ad-border)!important;box-shadow:none!important}
+body .mg-shell.mg-dark .mg-main .stat small{color:var(--ad-muted)!important}
+body .mg-shell.mg-dark .mg-main .stat b{color:var(--ad-text)!important}
+body .mg-shell.mg-dark .mg-main .s-red .stat-ic{background:rgba(224,89,43,.18)!important;color:#ff9a70!important}
+body .mg-shell.mg-dark .mg-main .s-blue .stat-ic{background:rgba(47,111,214,.2)!important;color:#8fb6ff!important}
+body .mg-shell.mg-dark .mg-main .s-violet .stat-ic,body .mg-shell.mg-dark .mg-main .s-lilac .stat-ic{background:rgba(124,92,224,.22)!important;color:var(--ad-ok)!important}
+body .mg-shell.mg-dark .mg-main .mon-lg{color:var(--ad-bad-tx)!important}
+/* خلفية الصفحة حول اللوحة في الوضع الداكن (كانت تظهر حافة فاتحة على الجانبين) */
+html:has(.mg-shell.mg-dark),body:has(.mg-shell.mg-dark){background:#0f0c17!important}
