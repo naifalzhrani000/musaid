@@ -19,17 +19,30 @@ const setting = k => {const r = get('SELECT value FROM settings WHERE key=?', k)
 const save = (k, v) => run('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)', k, JSON.stringify(v));
 const drop = k => run('DELETE FROM settings WHERE key=?', k);
 
-// طلب إلى تيك توك مع مهلة. أي رد خطأ يتحول إلى رسالة عربية واضحة دون كشف الرمز
+// أسباب الرفض الشائعة من تيك توك بالعربي، حتى يعرف المشرف ماذا يفعل
+const TT_ERRORS = {
+  unaudited_client_can_only_post_to_private_accounts: 'قبل اعتماد التطبيق من تيك توك، لا يُسمح بالنشر إلا على حساب خاص: في تطبيق تيك توك افتح الإعدادات ← الخصوصية ← فعّل «حساب خاص»، واختر «أنا فقط» في من يشاهد المقطع',
+  spam_risk_too_many_posts: 'تجاوزت عدد المنشورات المسموح اليوم، حاول غدًا',
+  spam_risk_user_banned_from_posting: 'تيك توك أوقف النشر مؤقتًا من هذا الحساب',
+  privacy_level_option_mismatch: 'خيار المشاهدة غير متاح لهذا الحساب، اختر خيارًا آخر',
+  access_token_invalid: 'انتهى الربط مع تيك توك، اضغط «قطع الاتصال» ثم اربط الحساب من جديد',
+  scope_not_authorized: 'الحساب لم يمنح صلاحية النشر، اربطه من جديد ووافق على كل الصلاحيات',
+  rate_limit_exceeded: 'طلبات كثيرة إلى تيك توك، انتظر دقيقة ثم حاول',
+  url_ownership_unverified: 'الدومين غير موثّق في إعدادات تطبيق تيك توك',
+};
+
+// طلب إلى تيك توك مع مهلة. أي رد خطأ يتحول إلى رسالة عربية واضحة دون كشف الرمز.
+// نرجع 4xx لا 5xx: Cloudflare يستبدل ردود 502 بصفحته، فتضيع رسالة الخطأ عن المشرف
 async function tt(url, opt = {}, ms = 20000) {
   let r;
   try {r = await fetch(url, {...opt, signal: AbortSignal.timeout(ms)})}
-  catch {throw err(502, 'تعذّر الاتصال بتيك توك، حاول بعد قليل')}
+  catch {throw err(424, 'تعذّر الاتصال بتيك توك، حاول بعد قليل')}
   const j = await r.json().catch(() => ({}));
   const code = j?.error?.code ?? j?.error;
   if (!r.ok || (code && code !== 'ok')) {
     const msg = j?.error?.message || j?.error_description || ('HTTP ' + r.status);
     console.error('tiktok:', url.replace(/\?.*/, ''), code, msg);
-    throw err(r.status === 401 ? 401 : 502, 'رفض تيك توك الطلب: ' + String(msg).slice(0, 200));
+    throw err(422, TT_ERRORS[code] || 'رفض تيك توك الطلب (' + String(code || r.status).slice(0, 60) + '): ' + String(msg).slice(0, 160));
   }
   return j;
 }
@@ -168,11 +181,11 @@ route('POST', '/admin/tiktok/post', async c => {
   } else body = {source_info};
   const init = await tt(API + (direct ? '/post/publish/video/init/' : '/post/publish/inbox/video/init/'), {method: 'POST', headers: await bearer(), body: JSON.stringify(body)});
   const {publish_id, upload_url} = init.data || {};
-  if (!publish_id || !/^https:\/\//.test(upload_url || '')) throw err(502, 'لم يرسل تيك توك رابط الرفع');
+  if (!publish_id || !/^https:\/\//.test(upload_url || '')) throw err(422, 'لم يرسل تيك توك رابط الرفع');
   let up;
   try {up = await fetch(upload_url, {method: 'PUT', headers: {'content-type': 'video/mp4', 'content-length': String(size), 'content-range': `bytes 0-${size - 1}/${size}`}, body: video, signal: AbortSignal.timeout(300e3)})}
-  catch {throw err(502, 'انقطع رفع المقطع إلى تيك توك، حاول مرة أخرى')}
-  if (!up.ok) {console.error('tiktok: upload', up.status); throw err(502, 'رفض تيك توك ملف المقطع (' + up.status + ')')}
+  catch {throw err(424, 'انقطع رفع المقطع إلى تيك توك، حاول مرة أخرى')}
+  if (!up.ok) {console.error('tiktok: upload', up.status); throw err(422, 'رفض تيك توك ملف المقطع (' + up.status + ')')}
   try {fs.unlinkSync(tmpFile(id))} catch {}
   audit(u.id, direct ? 'tiktok_post' : 'tiktok_draft', 'publish_id:' + String(publish_id).slice(0, 80));
   return {publish_id};
