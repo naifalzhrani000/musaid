@@ -1412,3 +1412,18 @@ assert.equal((await hp.o('/admin/users/'+cl1.id+'/sections','POST',{category_ids
 assert.equal((await cl()('/admin/users/'+cl1.id+'/sections','POST',{category_ids:[c1]})).s,401,'غير المسجّل مرفوض');
 assert.equal((await admin('/admin/users/999999/sections','POST',{category_ids:[c1]})).s,404);
 });
+
+test('تيك توك: للمشرف فقط، ولا يعمل دون مفاتيح، ويرفض غير MP4',async()=>{
+assert.equal((await cl()('/admin/tiktok/status')).s,401,'غير المسجّل مرفوض');
+const u=await reg('ttuser');assert.equal((await u('/admin/tiktok/status')).s,403,'غير المشرف مرفوض');
+assert.equal((await u('/admin/tiktok/chunk','POST',{seq:0,data:'AAAA'})).s,403,'غير المشرف لا يرفع');
+const adm=cl();await adm('/login','POST',{email:'admin@t.sa',password:'12345678'});
+const st=await adm('/admin/tiktok/status');assert.equal(st.s,200);assert.equal(st.j.configured,false);assert.equal(st.j.connected,false);
+assert.equal((await adm('/admin/tiktok/connect','POST')).s,409,'لا ربط دون مفاتيح');
+assert.equal((await adm('/admin/tiktok/chunk','POST',{seq:0,data:Buffer.from('not a video file').toString('base64')})).s,400,'يرفض غير MP4');
+const mp4=Buffer.concat([Buffer.from([0,0,0,24]),Buffer.from('ftypmp42'),Buffer.alloc(20)]);
+const r=await adm('/admin/tiktok/chunk','POST',{seq:0,data:mp4.toString('base64')});assert.equal(r.s,200);assert.match(r.j.id,/^[a-f0-9]{32}$/);assert.equal(r.j.size,mp4.length);
+assert.equal((await adm('/admin/tiktok/chunk','POST',{id:r.j.id,seq:5,data:'AAAA'})).s,400,'ترتيب الأجزاء يُفحص');
+assert.equal((await adm('/admin/tiktok/post','POST',{id:'0'.repeat(32),mode:'draft'})).s,400,'لا نشر دون رفع');
+const cb=await fetch(B+'/api/tiktok/callback?code=x&state=y',{redirect:'manual'});assert.equal(cb.status,302);assert.equal(cb.headers.get('location'),'/#/admin-login','الرجوع دون جلسة مشرف لا يربط شيئًا');
+});
