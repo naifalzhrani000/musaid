@@ -1465,6 +1465,7 @@ const n=await r('/notifications');assert.match(JSON.stringify(n.j),/وصلت إ�
 assert.equal((await a('/admin/cities/close','POST',{city:'الرياض'})).s,200);
 assert.equal((await r('/me')).j.city_status,'soon','بعد إغلاق الرياض');
 assert.equal((await a('/admin/cities/close','POST',{city:'جدة'})).s,404);
+{const x=(await r('/me/city','POST',{city:'الدمام'}));assert.equal(x.s,200);assert.equal(x.j.city_status,'open','حفظ المدينة فورًا');assert.equal((await r('/me/location','POST',{lat:26.43,lng:50.1})).s,200);const m2=(await r('/me')).j;assert.equal(m2.user.city,'الدمام','الموقع لا يغيّر المدينة');assert.equal(m2.city_status,'open');assert.equal((await r('/me/city','POST',{city:''})).s,400);assert.equal((await mk()('/me/city','POST',{city:'الدمام'})).s,401)}
 const cov=(await a('/admin/city-coverage')).j;assert.equal(cov.find(x=>x.city==='الدمام').open,true);assert.equal(cov.find(x=>x.city==='الرياض').open,false);
 }finally{p.kill()}});
 

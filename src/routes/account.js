@@ -34,6 +34,7 @@ route('POST','/me/location',c=>{const u=need(c);if(c.b.clear){run('UPDATE users 
 const lat=Number(c.b.lat),lng=Number(c.b.lng);if(!Number.isFinite(lat)||!Number.isFinite(lng)||lat<-90||lat>90||lng<-180||lng>180)throw err(400,'إحداثيات الموقع غير صالحة');
 const la=Math.round(lat*1e5)/1e5,ln=Math.round(lng*1e5)/1e5;run('UPDATE users SET lat=?,lng=? WHERE id=?',la,ln,u.id);
 if(u.account_type==='helper')run('UPDATE users SET map_url=? WHERE id=?','https://www.google.com/maps?q='+la+','+ln,u.id);return{ok:1,lat:la,lng:ln}});
+route('POST','/me/city',c=>{const u=need(c),city=str(c.b.city||'',1,60,'المدينة').trim();if(!city)throw err(400,'اختر مدينتك');run('UPDATE users SET city=? WHERE id=?',city,u.id);return{ok:1,city,city_status:cityStatus({...u,city})}});
 route('POST','/profile',c=>{const u=need(c),ph=String(c.b.phone||'').replace(/[\s-]/g,'');
 let phone=null;if(normPhoneInput(ph)){phone=checkPhone(ph)}
 const ad=str(c.b.address||'',0,200,'العنوان');
