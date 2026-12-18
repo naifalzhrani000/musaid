@@ -175,7 +175,10 @@ route('GET','/admin/monitor',c=>{
     new_users_24h:one("SELECT COUNT(*) n FROM users WHERE created_at>=datetime('now','-1 day')"),
     agreements_24h:one("SELECT COUNT(*) n FROM agreements WHERE created_at>=datetime('now','-1 day')"),
     messages_24h:one("SELECT COUNT(*) n FROM direct_messages WHERE created_at>=datetime('now','-1 day')"),
-    login_blocked:one('SELECT COUNT(*) n FROM login_attempts WHERE n>=5 AND t>?',Date.now()-9e5)
+    login_blocked:one('SELECT COUNT(*) n FROM login_attempts WHERE n>=5 AND t>?',Date.now()-9e5),
+    store_visits_24h:one("SELECT COUNT(*) n FROM store_visits WHERE at>=datetime('now','-1 day')"),
+    store_visitors_24h:one("SELECT COUNT(DISTINCT COALESCE(viewer_id,-id)) n FROM store_visits WHERE at>=datetime('now','-1 day')"),
+    store_visits_week:one("SELECT COUNT(*) n FROM store_visits WHERE at>=datetime('now','-7 days')")
   };
   const notifications={
     sent_24h:one("SELECT COUNT(*) n FROM notifications WHERE created_at>=datetime('now','-1 day')"),
