@@ -140,6 +140,8 @@ route('GET', '/admin/tiktok/creator', async c => {
 
 // المتصفح يرسل المقطع أجزاء صغيرة (base64)، والخادم يجمعها في ملف مؤقت
 const tmpFile = id => path.join(TMP, id + '.mp4');
+// مسار مقطع مؤقت رُفع أجزاءً، يستخدمه جدول يوتيوب أيضًا
+export const tmpVideoPath = id => /^[a-f0-9]{32}$/.test(id) && fs.existsSync(tmpFile(id)) ? tmpFile(id) : null;
 const sweepTmp = () => {try {for (const f of fs.readdirSync(TMP)) {const p = path.join(TMP, f); if (Date.now() - fs.statSync(p).mtimeMs > 3600e3) fs.unlinkSync(p)}} catch {}};
 
 route('POST', '/admin/tiktok/chunk', c => {

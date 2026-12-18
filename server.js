@@ -29,6 +29,7 @@ import './src/routes/discounts.js';
 import './src/routes/admin.js';
 import './src/routes/ai.js';
 import './src/routes/tiktok.js';
+import './src/routes/youtube.js';
 import {startScheduler as startAi} from './src/ai/center.js';
 // ---- عنوان العميل: لا يُقرأ من الرأس إلا خلف وكيل موثوق (TRUST_PROXY=1) ----
 const TRUST_PROXY=process.env.TRUST_PROXY==='1';

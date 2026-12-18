@@ -142,6 +142,8 @@ const tx=f=>{db.exec('BEGIN IMMEDIATE');try{const r=f();db.exec('COMMIT');return
 // جدول نشر مقاطع تيك توك: post_at بالملّي ثانية (UTC). الحالات: scheduled, posting, posted, failed, missed, cancelled
 db.exec(`CREATE TABLE IF NOT EXISTS tiktok_queue(id INTEGER PRIMARY KEY,title TEXT NOT NULL DEFAULT '',post_at INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'scheduled',size INT,source TEXT,publish_id TEXT,tt_status TEXT,error TEXT,attempts INT NOT NULL DEFAULT 0,created_at TEXT DEFAULT CURRENT_TIMESTAMP,posted_at INTEGER);
 CREATE INDEX IF NOT EXISTS tiktok_queue_due ON tiktok_queue(status,post_at);`);
+db.exec(`CREATE TABLE IF NOT EXISTS youtube_queue(id INTEGER PRIMARY KEY,title TEXT NOT NULL DEFAULT '',description TEXT NOT NULL DEFAULT '',post_at INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'scheduled',size INT,source TEXT,video_id TEXT,yt_status TEXT,privacy TEXT,error TEXT,attempts INT NOT NULL DEFAULT 0,created_at TEXT DEFAULT CURRENT_TIMESTAMP,posted_at INTEGER);
+CREATE INDEX IF NOT EXISTS youtube_queue_due ON youtube_queue(status,post_at);`);
 const FILES_DIR=process.env.FILES_DIR||path.join(path.dirname(path.resolve(DB_PATH)),'files');
 fs.mkdirSync(FILES_DIR,{recursive:true,mode:0o700});
 for(const [c,t] of [['size','INT'],['on_disk','INT NOT NULL DEFAULT 0']])if(!db.prepare("SELECT 1 x FROM pragma_table_info('attachments') WHERE name=?").get(c))db.exec(`ALTER TABLE attachments ADD COLUMN ${c} ${t}`);

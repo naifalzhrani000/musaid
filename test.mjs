@@ -1505,3 +1505,42 @@ const o1=JSON.parse(execFileSync('node',['tools/tiktok-queue-add.mjs',vf,tf,'aut
 const o2=JSON.parse(execFileSync('node',['tools/tiktok-queue-add.mjs',vf,tf,'auto'],{env}).toString());assert.equal(o2.duplicate,true);assert.equal(o2.id,o1.id,'لا يتكرر');
 q=await adm('/admin/tiktok/queue');assert.ok(q.j.items.some(x=>x.id===o1.id&&x.status==='scheduled'),'يظهر في لوحة الإدارة');
 });
+
+test('يوتيوب: للمشرف فقط، وجدول بنفس المواعيد، ونسخ المقطع نفسه لتيك توك، والرفع التلقائي لا يُفعَّل دون ربط',async()=>{
+const {ytText}=await import('./src/routes/youtube.js');const {dirname}=await import('node:path');
+let t=ytText('','نصيحة اليوم: صنبور يقطّر؟ <b>\n#الدمام #سباكة');assert.equal(t.title,'نصيحة اليوم: صنبور يقطّر؟ b');assert.match(t.description,/#Shorts$/,'يُضاف #Shorts');assert.ok(!/[<>]/.test(t.description),'لا < ولا >');
+t=ytText('x'.repeat(150),'وصف #Shorts');assert.equal(t.title.length,100);assert.equal(t.description,'وصف #Shorts','لا يكرر #Shorts');
+assert.equal((await cl()('/admin/youtube/queue')).s,401);assert.equal((await cl()('/admin/youtube/status')).s,401);
+const u=cl();await u('/register','POST',{name:'غير مشرف يوتيوب',email:'ytq0@t.sa',password:'12345678',terms:1,age:1,phone:ph()});assert.equal((await u('/admin/youtube/queue')).s,403,'غير المشرف مرفوض');
+const adm=cl();await adm('/login','POST',{email:'admin@t.sa',password:'12345678'});
+const st=await adm('/admin/youtube/status');assert.equal(st.s,200);assert.equal(st.j.configured,false,'دون مفاتيح');assert.equal(st.j.connected,false);
+assert.equal((await adm('/admin/youtube/connect','POST')).s,409,'لا ربط دون مفاتيح');
+const mp4=Buffer.concat([Buffer.from([0,0,0,24]),Buffer.from('ftypmp42'),Buffer.alloc(40),Buffer.from('yt')]);
+const up=async()=>(await adm('/admin/tiktok/chunk','POST',{seq:0,data:mp4.toString('base64')})).j.id;
+let q=await adm('/admin/youtube/queue');assert.equal(q.s,200);assert.equal(q.j.settings.enabled,false,'متوقف افتراضيًا');assert.equal(q.j.settings.privacy,'public');assert.equal(q.j.slots.length,6);
+// نفس الملف لجدولي يوتيوب وتيك توك: keep=true ينسخه ولا ينقله
+const id=await up();
+const a=await adm('/admin/youtube/queue','POST',{id,keep:true,description:'مقطع أول\n#الدمام',post_at:'auto'});assert.equal(a.s,200);assert.equal(a.j.post_at,q.j.slots[0]);assert.equal(a.j.title,'مقطع أول');
+assert.equal((await adm('/admin/tiktok/queue','POST',{id,title:'مقطع أول #الدمام',post_at:'auto'})).s,200,'الملف المؤقت باقٍ لتيك توك');
+assert.ok(existsSync(join(dirname(DBF),'youtube-queue','y'+a.j.id+'.mp4')),'الملف محفوظ في مجلد يوتيوب');
+const b=await adm('/admin/youtube/queue','POST',{id:await up(),title:'مقطع ثان',post_at:'auto'});assert.equal(b.j.post_at,q.j.slots[1],'لا يكرر الموعد المحجوز');
+assert.equal((await adm('/admin/youtube/queue','POST',{id:await up(),title:'ماضي',post_at:'2020-01-01T09:00'})).s,400,'يرفض الماضي');
+assert.equal((await adm('/admin/youtube/queue','POST',{id:'0'.repeat(32),title:'x'})).s,400,'لا إضافة دون رفع');
+const e=await adm('/admin/youtube/queue/'+a.j.id,'POST',{post_at:'2030-01-05T20:00',title:'عنوان معدّل'});assert.equal(e.s,200);assert.equal(e.j.post_at,Date.UTC(2030,0,5,17));
+q=await adm('/admin/youtube/queue');assert.equal(q.j.items.find(x=>x.id===a.j.id).title,'عنوان معدّل');
+assert.equal((await adm('/admin/youtube/queue/'+b.j.id+'/cancel','POST')).s,200);assert.equal((await adm('/admin/youtube/queue/'+b.j.id,'POST',{title:'x'})).s,409,'الملغى لا يُعدَّل');
+assert.ok(!existsSync(join(dirname(DBF),'youtube-queue','y'+b.j.id+'.mp4')),'إلغاء المقطع يحذف ملفه');
+assert.equal((await adm('/admin/youtube/queue-settings','POST',{enabled:true})).s,409,'لا تفعيل دون ربط القناة');
+const s2=await adm('/admin/youtube/queue-settings','POST',{privacy:'unlisted',notify:false});assert.equal(s2.s,200);assert.equal(s2.j.privacy,'unlisted');assert.equal(s2.j.notify,false);assert.equal(s2.j.enabled,false);
+assert.equal((await adm('/admin/youtube/queue-settings','POST',{privacy:'everyone'})).s,400);
+{const d=new DatabaseSync(DBF);d.prepare("UPDATE youtube_queue SET status='missed',post_at=? WHERE id=?").run(Date.now()-5*3600e3,a.j.id);d.close()}
+assert.equal((await adm('/admin/youtube/queue/respread','POST')).j.moved,1);
+q=await adm('/admin/youtube/queue');const it=q.j.items.find(x=>x.id===a.j.id);assert.equal(it.status,'scheduled');assert.ok(it.post_at>Date.now());
+// أداة سطر الأوامر
+const {execFileSync}=await import('node:child_process');const {writeFileSync}=await import('node:fs');
+const vf=join(tmpdir(),'y'+Date.now()+'.mp4'),tf=vf+'.txt';writeFileSync(vf,Buffer.concat([mp4,Buffer.from('cli')]));writeFileSync(tf,'صنبور يقطّر؟ الحل في دقيقة\n#الدمام #سباكة');
+const env={...process.env,DB_FILE:DBF};delete env.FILES_DIR;
+const o1=JSON.parse(execFileSync('node',['tools/youtube-queue-add.mjs',vf,tf,'auto'],{env}).toString());assert.equal(o1.duplicate,false);assert.equal(o1.title,'صنبور يقطّر؟ الحل في دقيقة');
+const o2=JSON.parse(execFileSync('node',['tools/youtube-queue-add.mjs',vf,tf,'auto'],{env}).toString());assert.equal(o2.duplicate,true);assert.equal(o2.id,o1.id,'لا يتكرر');
+q=await adm('/admin/youtube/queue');assert.ok(q.j.items.some(x=>x.id===o1.id&&x.status==='scheduled'&&/#Shorts/.test(x.description)),'يظهر في لوحة الإدارة');
+});
