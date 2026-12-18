@@ -280,6 +280,7 @@ const monHtml=(m)=>{
         ${kp('مستخدمون جدد',f(AC.new_users_24h))}
         ${kp('طلبات جديدة',f(AC.agreements_24h))}
         ${kp('رسائل',f(AC.messages_24h))}
+        ${kp('زيارات المتاجر',f(AC.store_visits_24h),'',f(AC.store_visitors_24h)+' زائر · '+f(AC.store_visits_week)+' هذا الأسبوع')}
         
         ${kp('دخول محظور مؤقتًا',f(AC.login_blocked),AC.login_blocked?'warn':'')}
       </div>

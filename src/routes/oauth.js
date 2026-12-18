@@ -1,6 +1,6 @@
 // تسجيل الدخول عبر Google. يُفعَّل فقط عند ضبط GOOGLE_CLIENT_ID على الخادم، ولا يحتوي الكود على أي سر.
 import crypto from 'node:crypto';
-import {route, get, run, err, str, hitOr429, hashAsync, startSession, TERMS_VERSION} from '../core.js';
+import {route, get, run, err, str, hitOr429, hashAsync, startSession, TERMS_VERSION, notifySignup} from '../core.js';
 
 let certCache = {at: 0, keys: []};
 const b64u = s => Buffer.from(s, 'base64url');
@@ -70,6 +70,7 @@ route('POST', '/auth/google', async c => {
       run("UPDATE users SET age_ok=1,terms_version=?,terms_at=datetime('now') WHERE id=?", TERMS_VERSION, id);
       run('UPDATE users SET marketing_opt_in=?,marketing_opt_in_at=? WHERE id=?', c.b.marketing === true ? 1 : 0, c.b.marketing === true ? new Date().toISOString() : null, id);
       run('INSERT INTO settings(key,value) VALUES(?,?)', key, String(id));
+      notifySignup(id, 'google');
       u = get('SELECT * FROM users WHERE id=?', id);
     }
   }

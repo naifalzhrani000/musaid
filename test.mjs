@@ -596,6 +596,20 @@ assert.equal(typeof m.platform.active_users,'number');
 assert.equal((await cl()('/admin/monitor')).s,401,'غير المدير لا يقرأ المتابعة');
 });
 
+test('زيارات المتاجر تظهر في المتابعة ولا تُحسب زيارة المالك لمتجره',async()=>{
+const admin=cl();await admin('/login','POST',{email:'admin@t.sa',password:'12345678'});
+const store=await reg('visitstore');await asHelper(store);const sid=(await store('/me')).j.user.id;
+const b=(await admin('/admin/monitor')).j.activity;
+const visitor=await reg('visitor1');
+assert.equal((await visitor('/providers/'+sid)).s,200);assert.equal((await visitor('/providers/'+sid)).s,200);
+assert.equal((await cl()('/providers/'+sid)).s,200,'زائر بلا تسجيل');
+assert.equal((await store('/providers/'+sid)).s,200,'المالك يفتح متجره');
+const a=(await admin('/admin/monitor')).j.activity;
+assert.equal(a.store_visits_24h-b.store_visits_24h,3,'ثلاث زيارات فقط دون زيارة المالك');
+assert.equal(a.store_visitors_24h-b.store_visitors_24h,2,'زائران مختلفان');
+assert.ok(a.store_visits_week>=a.store_visits_24h);
+});
+
 test('مهل النزاع التلقائية',async()=>{
 const cat=(await cl()('/skills')).j.categories.find(c=>c.name==='سباكة').id;
 const o=cl();await o('/register','POST',{name:'عميل مهل',email:'dl1@t.sa',password:'12345678',terms:1,age:1,phone:ph(),city:'جدة'});
