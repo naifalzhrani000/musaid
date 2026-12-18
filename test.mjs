@@ -1441,3 +1441,29 @@ assert.equal((await adm('/admin/tiktok/chunk','POST',{id:r.j.id,seq:5,data:'AAAA
 assert.equal((await adm('/admin/tiktok/post','POST',{id:'0'.repeat(32),mode:'draft'})).s,400,'لا نشر دون رفع');
 const cb=await fetch(B+'/api/tiktok/callback?code=x&state=y',{redirect:'manual'});assert.equal(cb.status,302);assert.equal(cb.headers.get('location'),'/#/admin-login','الرجوع دون جلسة مشرف لا يربط شيئًا');
 });
+
+test('الإطلاق التدريجي: الدمام فقط، وبقية المدن «قريبًا» حتى يفتحها المشرف',async()=>{
+const dbf=join(tmpdir(),'gate'+Date.now()+'.db');
+const p=spawn('node',['server.js'],{env:{...process.env,RESEND_API_KEY:'',REGISTER_PER_HOUR:'100',PORT:3991,DB_FILE:dbf,ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'x',LAUNCH_CITIES:'الدمام'},stdio:'ignore'});
+try{await waitForHealth(3991,p);
+const mk=()=>{let ck='';return async(pa,m='GET',b)=>{const r=await fetch('http://localhost:3991/api'+pa,{method:m,headers:{'content-type':'application/json',cookie:ck},body:b?JSON.stringify(b):undefined});ck=r.headers.get('set-cookie')?.split(';')[0]||ck;return{s:r.status,j:await r.json().catch(()=>({}))}}};
+const reg=(c,email,city)=>c('/register','POST',{name:'مدينة '+email,email,password:'12345678',terms:1,age:1,phone:ph(),...(city!==undefined?{city}:{})});
+const g=mk();const guest=await g('/me');assert.deepEqual(guest.j.cities.open,['الدمام']);assert.equal(guest.j.cities.gate,true);assert.ok(guest.j.cities.all.includes('الرياض'));
+assert.equal((await reg(mk(),'nocity@t.sa')).s,400,'المدينة مطلوبة عند تفعيل الإطلاق');
+const r=mk();assert.equal((await reg(r,'ruh@t.sa','الرياض')).s,200);
+let me=(await r('/me')).j;assert.equal(me.city_status,'soon');
+const blocked=await r('/assistant','POST',{message:'أحتاج سباك في الرياض'});assert.equal(blocked.s,403);assert.match(blocked.j.error||blocked.j.message||JSON.stringify(blocked.j),/الدمام/);
+assert.equal((await r('/direct/1','POST',{text:'مرحبا'})).s,403,'لا مراسلة مساعد قبل افتتاح المدينة');
+assert.equal((await r('/profile','POST',{name:'مدينة ruh',city:'الرياض'})).s,200,'تعديل الحساب متاح');
+const d=mk();assert.equal((await reg(d,'dmm@t.sa','الدمام')).s,200);assert.equal((await d('/me')).j.city_status,'open');
+assert.notEqual((await d('/assistant','POST',{message:'أحتاج سباك'})).s,403,'الدمام مفتوحة');
+const a=mk();await reg(a,'boss@t.sa','الرياض');{const x=new DatabaseSync(dbf);x.prepare("UPDATE users SET role='admin',email_verified=1 WHERE email='boss@t.sa'").run();x.close()}
+assert.equal((await a('/me')).j.city_status,'open','المشرف لا تُقفل عليه المدن');
+assert.equal((await a('/admin/cities/open','POST',{city:'الرياض'})).s,200);
+me=(await r('/me')).j;assert.equal(me.city_status,'open','بعد فتح الرياض');
+const n=await r('/notifications');assert.match(JSON.stringify(n.j),/وصلت إلى الرياض/);
+assert.equal((await a('/admin/cities/close','POST',{city:'الرياض'})).s,200);
+assert.equal((await r('/me')).j.city_status,'soon','بعد إغلاق الرياض');
+assert.equal((await a('/admin/cities/close','POST',{city:'جدة'})).s,404);
+const cov=(await a('/admin/city-coverage')).j;assert.equal(cov.find(x=>x.city==='الدمام').open,true);assert.equal(cov.find(x=>x.city==='الرياض').open,false);
+}finally{p.kill()}});

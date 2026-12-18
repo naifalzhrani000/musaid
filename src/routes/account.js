@@ -1,4 +1,6 @@
 
+import {cityGate, cityStatus, openedCities} from '../core.js';
+import {SA_CITIES} from '../saudi-cities.js';
 import {DatabaseSync} from 'node:sqlite';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,7 +11,7 @@ import {notifySignup, hashAsync, checkAsync, pushTest, pushCfg, pushKeyProblem, 
 
 const normPhoneInput=v=>String(v||'').replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-0x660)).replace(/[۰-۹]/g,d=>String(d.charCodeAt(0)-0x6f0)).replace(/[\s-]/g,'');
 const checkPhone=v=>{const p=normPhoneInput(v);if(!/^\d+$/.test(p))throw err(400,'رقم الجوال يجب أن يحتوي على أرقام فقط');if(p.length!==10)throw err(400,'رقم الجوال يجب أن يكون 10 أرقام بالضبط');if(!p.startsWith('05'))throw err(400,'رقم الجوال يجب أن يبدأ بـ 05');return p};
-route('POST','/register',async c=>{hitOr429('reg|'+c.ip,+(process.env.REGISTER_PER_HOUR)||20);const b=c.b,name=str(b.name,2,60,'الاسم'),email=str(b.email,5,120,'البريد').toLowerCase(),city=str(b.city||'',0,60,'المدينة');
+route('POST','/register',async c=>{hitOr429('reg|'+c.ip,+(process.env.REGISTER_PER_HOUR)||20);const b=c.b,name=str(b.name,2,60,'الاسم'),email=str(b.email,5,120,'البريد').toLowerCase(),city=str(b.city||'',0,60,'المدينة');if(cityGate()&&!city.trim())throw err(400,'اختر مدينتك');
 if(!/^\S+@\S+\.\S+$/.test(email))throw err(400,'البريد غير صالح');str(b.password,8,100,'كلمة المرور');if(!/^[^\s@<>\"'`]+@[^\s@<>\"'`]+\.[^\s@<>\"'`]+$/.test(email))throw err(400,'البريد الإلكتروني غير صالح');if(!b.terms)throw err(400,'يجب قبول الشروط وسياسة الخصوصية');if(!b.age)throw err(400,'التسجيل متاح لمن عمره 18 سنة فأكثر');
 const acct=b.account_type==='helper'?'helper':'client',spec=b.skill_ids!==undefined?resolveSkills(b.skill_ids):null,secIds=spec?spec.catIds:cleanSections(b.category_ids);if(acct==='helper'&&!secIds.length)throw err(400,'اختر قسمًا واحدًا على الأقل لتقديم الخدمات');if(acct==='client'&&secIds.length)throw err(400,'الأقسام للمساعدين فقط');const hty=['establishment','company'].includes(b.helper_type)?b.helper_type:null;if(acct==='helper'&&!hty)throw err(400,'التسجيل متاح للمؤسسات والشركات فقط');const phone=checkPhone(b.phone);if(get('SELECT 1 x FROM users WHERE phone=?',phone))throw err(409,'رقم الجوال مسجّل مسبقًا');const passHash=await hashAsync(String(b.password));let id;try{id=Number(run('INSERT INTO users(name,email,pass,city,role,account_type,email_verified,marketing_opt_in,marketing_opt_in_at) VALUES(?,?,?,?,?,?,?,?,?)',name,email,passHash,city,'user',acct,VERIFY_REQUIRED?0:1,b.marketing?1:0,b.marketing?new Date().toISOString():null).lastInsertRowid)}catch{throw err(409,'البريد مسجّل مسبقًا')}
 if(acct==='helper'){run('UPDATE users SET helper_type=? WHERE id=?',hty,id)}
@@ -27,7 +29,7 @@ if(!u||!(await checkAsync(String(c.b.password||''),u.pass)))throw err(401,'ال�
 run('UPDATE login_attempts SET n=MAX(0,n-1) WHERE k=?',ipK); // نجح الدخول: لا يُحسب على عداد العنوان
 if(!u.active)throw err(403,'الحساب معطّل');run('DELETE FROM login_attempts WHERE k=?',k);startSession(c.res,u.id);return{ok:1}});
 route('POST','/logout',c=>{run('DELETE FROM sessions WHERE token=?',sha(c.tok||''));return{ok:1}});
-route('GET','/me',c=>c.u?{user:c.u,unread:get('SELECT COUNT(*) n FROM notifications WHERE user_id=? AND read=0',c.u.id).n,chatUnread:chatUnreadOf(c.u.id)}:{user:null});
+route('GET','/me',c=>{const cities={gate:cityGate(),open:openedCities(),all:SA_CITIES};return c.u?{user:c.u,unread:get('SELECT COUNT(*) n FROM notifications WHERE user_id=? AND read=0',c.u.id).n,chatUnread:chatUnreadOf(c.u.id),city_status:cityStatus(c.u),cities}:{user:null,cities}});
 route('POST','/me/location',c=>{const u=need(c);if(c.b.clear){run('UPDATE users SET lat=NULL,lng=NULL WHERE id=?',u.id);if(u.account_type==='helper')run('UPDATE users SET map_url=NULL WHERE id=?',u.id);return{ok:1,cleared:1}}
 const lat=Number(c.b.lat),lng=Number(c.b.lng);if(!Number.isFinite(lat)||!Number.isFinite(lng)||lat<-90||lat>90||lng<-180||lng>180)throw err(400,'إحداثيات الموقع غير صالحة');
 const la=Math.round(lat*1e5)/1e5,ln=Math.round(lng*1e5)/1e5;run('UPDATE users SET lat=?,lng=? WHERE id=?',la,ln,u.id);

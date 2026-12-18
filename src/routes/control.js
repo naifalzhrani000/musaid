@@ -1,5 +1,6 @@
 // لوحة القيادة والحوكمة: مؤشرات ومقارنة وتوصيات من بيانات المنصة، وأهداف ومشكلات وسجلات إدارية.
 // للإدارة العليا فقط (adm). لا تلمس المال ولا الدفع: العمولات تُقرأ فقط، وقيمة المهام لا تُحسب إيرادًا.
+import {cityGate} from '../core.js';
 import {route,all,get,run,err,tx,audit,adm,str,cityCoverage,SET,notify} from '../core.js';
 import {ASSIST_CITIES} from '../../data.js';
 import {snapshot as perfSnapshot} from '../metrics.js';
@@ -38,7 +39,7 @@ const FLOW={
   revenue:{label:'إيراد المنصة (عمولات مسددة)',hint:'العمولات المسددة فقط. قيمة المهام ليست إيرادًا للمنصة',unit:'ر.س',v:r=>{const[q,a]=r('paid_at');return r2(get(`SELECT COALESCE(SUM(amount),0) s FROM agreement_commissions WHERE status='paid' AND ${q}`,...a).s)}},
   gap_searches:{label:'طلبات بلا مساعد',hint:'بحث عن خدمة لم يجد مساعدًا متاحًا',v:r=>{const[q,a]=r('at');return n1(`SELECT COUNT(*) n FROM failed_searches WHERE reason='no_provider' AND ${q}`,...a)}}
 };
-const openCities=()=>{let l=[];try{l=JSON.parse(SET().opened_cities||'[]')}catch{}return ASSIST_CITIES.filter(c=>l.includes(c)||cityCoverage(c).open)};
+const openCities=()=>{let l=[];try{l=JSON.parse(SET().opened_cities||'[]')}catch{}return ASSIST_CITIES.filter(c=>l.includes(c)||(!cityGate()&&cityCoverage(c).open))};
 const GOAL_METRICS={
   ...Object.fromEntries(['helpers_new','clients_new','requests_new','completed','helpers_active','revenue','response_rate'].map(k=>[k,{label:FLOW[k].label,kind:k==='response_rate'?'level':'flow'}])),
   cities_open:{label:'مدن مفتوحة',kind:'level'},

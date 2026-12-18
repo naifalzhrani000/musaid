@@ -321,7 +321,20 @@ const cityCoverage=city=>{
   return{total,covered,pct,open:pct>=CITY_OPEN_PCT};
 };
 // بعد بلوغ العتبة تبقى المدينة مفتوحة حتى لو انخفض العدد لاحقًا
+// إطلاق تدريجي: إذا ضُبط LAUNCH_CITIES (مثل: الدمام) تقتصر الخدمة على المدن المفتوحة، ولا تُفتح مدينة جديدة إلا يدويًا من لوحة الإدارة
+const LAUNCH_CITIES=String(process.env.LAUNCH_CITIES||'').split(/[,،]/).map(s=>s.trim()).filter(Boolean);
+const cityGate=()=>LAUNCH_CITIES.length>0;
+const cityKey=s=>normAr(s).replace(/^ال/,'').replace(/\s+/g,' ');
+const openedCities=()=>{let l=[];try{l=JSON.parse(SET().opened_cities||'[]')}catch{}return Array.isArray(l)?l:[]};
+// "مكة المكرمة" تطابق "مكة"، و"المدينة المنورة" تطابق "المدينة"
+const cityMatch=(userCity,city)=>{const a=cityKey(userCity),b=cityKey(city);return !!a&&!!b&&(a===b||a.startsWith(b+' '))};
+const openCityOf=city=>openedCities().find(c=>cityMatch(city,c))||null;
+// open: يخدم الآن، soon: مدينته لم تُفتح بعد، unset: لم يحدد مدينته
+const cityStatus=u=>{if(!u)return null;if(!cityGate()||u.role==='admin')return 'open';if(!String(u.city||'').trim())return 'unset';return openCityOf(u.city)?'open':'soon'};
+// أول تشغيل مع LAUNCH_CITIES: تصبح المدن المفتوحة هي مدن الإطلاق فقط (مرة واحدة، ثم تُدار من لوحة الإدارة)
+if(cityGate()&&!get("SELECT 1 x FROM settings WHERE key='city_launch_seeded'")){run("INSERT INTO settings(key,value) VALUES('opened_cities',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",JSON.stringify(LAUNCH_CITIES));run("INSERT INTO settings(key,value) VALUES('city_launch_seeded','1') ON CONFLICT(key) DO NOTHING")}
 const cityOpen=city=>{
+  if(cityGate())return !!openCityOf(city);
   let list=[];try{list=JSON.parse(SET().opened_cities||'[]')}catch{}
   if(list.includes(city))return true;
   if(!cityCoverage(city).open)return false;
@@ -332,7 +345,7 @@ const cityOpen=city=>{
 
 // مسافة مباشرة بالكيلومتر بين نقطتين (Haversine)، تُقرَّب لأقرب 0.1
 const distKm=(a,b,c2,d)=>{if([a,b,c2,d].some(v=>v==null||!Number.isFinite(+v)))return null;const r=x=>x*Math.PI/180,dl=r(c2-a),dn=r(d-b),h=Math.sin(dl/2)**2+Math.cos(r(a))*Math.cos(r(c2))*Math.sin(dn/2)**2;return Math.round(12742*Math.asin(Math.sqrt(h))*10)/10};
-export {notifySignup, ssePush, sseOpen, sseCount, fileAt, FILES_DIR, saveFile, readFile, migrateFiles, sweepFiles, distKm,pushCfg,pushKeyProblem,pushTest,verified,cityCoverage,cityOpen,CITY_OPEN_PCT,macOf,DB_PATH, notifyEmail, RESTORE_PENDING, route, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, chatUnreadOf, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, PV, TERMS_VERSION, VERIFY_REQUIRED, cleanSections, hesc, issueVerify, own, pledgeBody, resolveSkills, saveSections, saveSpecialties, sendMail, sha, ACT, applyPenalty, blocked, cleanSearch, hx, likeEsc, matchSections, msgMailAt, notifyMessageMail, stripAl, toksOf, hitOr429, otpCode, otpLocked, otpFail, can, helperOf, clientOf, ensureCommission, commissionPctFor, COMMISSION_PCT, syncCashHold, safeLink, vacuumTo, backupTo, hashAsync, checkAsync};
+export {notifySignup, ssePush, sseOpen, sseCount, fileAt, FILES_DIR, saveFile, readFile, migrateFiles, sweepFiles, distKm,pushCfg,pushKeyProblem,pushTest,verified,cityCoverage,cityOpen,CITY_OPEN_PCT,cityGate,cityKey,cityMatch,openCityOf,openedCities,cityStatus,macOf,DB_PATH, notifyEmail, RESTORE_PENDING, route, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, chatUnreadOf, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, PV, TERMS_VERSION, VERIFY_REQUIRED, cleanSections, hesc, issueVerify, own, pledgeBody, resolveSkills, saveSections, saveSpecialties, sendMail, sha, ACT, applyPenalty, blocked, cleanSearch, hx, likeEsc, matchSections, msgMailAt, notifyMessageMail, stripAl, toksOf, hitOr429, otpCode, otpLocked, otpFail, can, helperOf, clientOf, ensureCommission, commissionPctFor, COMMISSION_PCT, syncCashHold, safeLink, vacuumTo, backupTo, hashAsync, checkAsync};
 
 // تنظيف محاولات الدخول القديمة عند التشغيل (الجدول كان ينمو بلا حد)
 try{run('DELETE FROM login_attempts WHERE t<?',Date.now()-864e5)}catch{}
