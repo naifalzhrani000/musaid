@@ -1467,3 +1467,40 @@ assert.equal((await r('/me')).j.city_status,'soon','بعد إغلاق الريا
 assert.equal((await a('/admin/cities/close','POST',{city:'جدة'})).s,404);
 const cov=(await a('/admin/city-coverage')).j;assert.equal(cov.find(x=>x.city==='الدمام').open,true);assert.equal(cov.find(x=>x.city==='الرياض').open,false);
 }finally{p.kill()}});
+
+test('جدول تيك توك: مواعيد السعودية الثلاثة، وتعديل وإلغاء، والنشر التلقائي لا يُفعَّل دون ربط',async()=>{
+const {nextSlots,parseKsa}=await import('./src/tiktok-slots.js');const {dirname}=await import('node:path');
+const base=Date.UTC(2026,11,19,6,30);// 9:30 صباحًا بتوقيت السعودية
+const s=nextSlots(4,[],base).map(x=>new Date(x+3*3600e3).toISOString().slice(0,16));
+assert.deepEqual(s,['2026-12-19T13:00','2026-12-19T20:00','2026-12-20T09:00','2026-12-20T13:00'],'المواعيد 9 و13 و20 بتوقيت السعودية');
+assert.deepEqual(nextSlots(1,[Date.UTC(2026,11,19,10)],base).map(x=>new Date(x+3*3600e3).toISOString().slice(0,16)),['2026-12-19T20:00'],'يتخطى الموعد المحجوز');
+assert.equal(parseKsa('2026-12-19T09:00'),Date.UTC(2026,11,19,6));assert.equal(parseKsa('غير صالح'),null);
+assert.equal((await cl()('/admin/tiktok/queue')).s,401);
+const u=cl();await u('/register','POST',{name:'غير مشرف جدول',email:'ttq0@t.sa',password:'12345678',terms:1,age:1,phone:ph()});assert.equal((await u('/admin/tiktok/queue')).s,403,'غير المشرف مرفوض');
+const adm=cl();await adm('/login','POST',{email:'admin@t.sa',password:'12345678'});
+const mp4=Buffer.concat([Buffer.from([0,0,0,24]),Buffer.from('ftypmp42'),Buffer.alloc(40)]);
+const up=async()=>(await adm('/admin/tiktok/chunk','POST',{seq:0,data:mp4.toString('base64')})).j.id;
+let q=await adm('/admin/tiktok/queue');assert.equal(q.s,200);assert.equal(q.j.settings.enabled,false,'متوقف افتراضيًا');assert.equal(q.j.slots.length,6);
+const a=await adm('/admin/tiktok/queue','POST',{id:await up(),title:'مقطع أول #الدمام',post_at:'auto'});assert.equal(a.s,200);assert.equal(a.j.post_at,q.j.slots[0],'أقرب موعد فارغ');
+const b=await adm('/admin/tiktok/queue','POST',{id:await up(),title:'مقطع ثان',post_at:'auto'});assert.equal(b.j.post_at,q.j.slots[1],'لا يكرر الموعد المحجوز');
+assert.equal((await adm('/admin/tiktok/queue','POST',{id:await up(),title:'ماضي',post_at:'2020-01-01T09:00'})).s,400,'يرفض الماضي');
+assert.equal((await adm('/admin/tiktok/queue','POST',{id:'0'.repeat(32),title:'x'})).s,400,'لا إضافة دون رفع');
+assert.ok(existsSync(join(dirname(DBF),'tiktok-queue','q'+a.j.id+'.mp4')),'الملف محفوظ في مجلد الجدول');
+const e=await adm('/admin/tiktok/queue/'+a.j.id,'POST',{post_at:'2030-01-05T20:00',title:'وصف معدّل'});assert.equal(e.s,200);assert.equal(e.j.post_at,Date.UTC(2030,0,5,17));
+assert.equal((await adm('/admin/tiktok/queue/'+b.j.id+'/cancel','POST')).s,200);assert.equal((await adm('/admin/tiktok/queue/'+b.j.id,'POST',{title:'x'})).s,409,'الملغى لا يُعدَّل');
+assert.ok(!existsSync(join(dirname(DBF),'tiktok-queue','q'+b.j.id+'.mp4')),'إلغاء المقطع يحذف ملفه');
+assert.equal((await adm('/admin/tiktok/queue-settings','POST',{enabled:true})).s,409,'لا تفعيل دون ربط الحساب');
+const st=await adm('/admin/tiktok/queue-settings','POST',{privacy_level:'SELF_ONLY',allow_comment:false});assert.equal(st.s,200);assert.equal(st.j.privacy_level,'SELF_ONLY');assert.equal(st.j.enabled,false);
+assert.equal((await adm('/admin/tiktok/queue-settings','POST',{privacy_level:'EVERYONE'})).s,400);
+// مقطع فات موعده يُوزَّع على المواعيد القادمة
+{const d=new DatabaseSync(DBF);d.prepare("UPDATE tiktok_queue SET status='missed',post_at=? WHERE id=?").run(Date.now()-5*3600e3,a.j.id);d.close()}
+const r=await adm('/admin/tiktok/queue/respread','POST');assert.equal(r.j.moved,1);
+q=await adm('/admin/tiktok/queue');const it=q.j.items.find(x=>x.id===a.j.id);assert.equal(it.status,'scheduled');assert.ok(it.post_at>Date.now(),'نُقل إلى موعد قادم');
+// أداة سطر الأوامر: تضيف مقطعًا، ولا تكرره عند إعادة التشغيل
+const {execFileSync}=await import('node:child_process');const {writeFileSync}=await import('node:fs');
+const vf=join(tmpdir(),'q'+Date.now()+'.mp4'),tf=vf+'.txt';writeFileSync(vf,Buffer.concat([mp4,Buffer.from('cli')]));writeFileSync(tf,'مقطع من المهمة اليومية #الدمام');
+const env={...process.env,DB_FILE:DBF};delete env.FILES_DIR;
+const o1=JSON.parse(execFileSync('node',['tools/tiktok-queue-add.mjs',vf,tf,'auto'],{env}).toString());assert.equal(o1.duplicate,false);assert.ok(o1.post_at>Date.now());
+const o2=JSON.parse(execFileSync('node',['tools/tiktok-queue-add.mjs',vf,tf,'auto'],{env}).toString());assert.equal(o2.duplicate,true);assert.equal(o2.id,o1.id,'لا يتكرر');
+q=await adm('/admin/tiktok/queue');assert.ok(q.j.items.some(x=>x.id===o1.id&&x.status==='scheduled'),'يظهر في لوحة الإدارة');
+});

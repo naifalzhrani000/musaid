@@ -4,7 +4,8 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import {route, get, run, err, adm, audit, hitOr429, FILES_DIR} from '../core.js';
+import {route, get, all, run, err, adm, audit, hitOr429, notify, FILES_DIR} from '../core.js';
+import {nextSlots, parseKsa} from '../tiktok-slots.js';
 
 const API = 'https://open.tiktokapis.com/v2';
 const SCOPES = 'user.info.basic,video.upload,video.publish';
@@ -164,28 +165,32 @@ route('POST', '/admin/tiktok/chunk', c => {
 
 const PRIVACY = ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'FOLLOWER_OF_CREATOR', 'SELF_ONLY'];
 
-// mode=direct ينشر مباشرة (video.publish)، وmode=draft يرسل إلى صندوق مسودات تيك توك (video.upload)
-route('POST', '/admin/tiktok/post', async c => {
-  const u = adm(c);
-  hitOr429('ttp|' + u.id, 20);
-  const b = c.b, id = String(b.id || ''), direct = b.mode === 'direct';
-  if (!/^[a-f0-9]{32}$/.test(id) || !fs.existsSync(tmpFile(id))) throw err(400, 'ارفع المقطع أولًا');
-  const video = fs.readFileSync(tmpFile(id)), size = video.length;
+// يرفع المقطع إلى تيك توك دفعة واحدة. post_info=null يرسله إلى مسودات تيك توك بدل النشر المباشر
+async function publishVideo(video, post_info) {
+  const size = video.length;
   const source_info = {source: 'FILE_UPLOAD', video_size: size, chunk_size: size, total_chunk_count: 1};
-  let body;
-  if (direct) {
-    const title = String(b.title ?? '').slice(0, 2200);
-    if (!PRIVACY.includes(b.privacy_level)) throw err(400, 'اختر من يمكنه مشاهدة المقطع');
-    if (b.brand_content_toggle === true && b.privacy_level === 'SELF_ONLY') throw err(400, 'المحتوى المدعوم لا يمكن أن يكون خاصًا');
-    body = {post_info: {title, privacy_level: b.privacy_level, disable_comment: b.disable_comment !== false, disable_duet: b.disable_duet !== false, disable_stitch: b.disable_stitch !== false, brand_content_toggle: b.brand_content_toggle === true, brand_organic_toggle: b.brand_organic_toggle === true}, source_info};
-  } else body = {source_info};
-  const init = await tt(API + (direct ? '/post/publish/video/init/' : '/post/publish/inbox/video/init/'), {method: 'POST', headers: await bearer(), body: JSON.stringify(body)});
+  const body = post_info ? {post_info, source_info} : {source_info};
+  const init = await tt(API + (post_info ? '/post/publish/video/init/' : '/post/publish/inbox/video/init/'), {method: 'POST', headers: await bearer(), body: JSON.stringify(body)});
   const {publish_id, upload_url} = init.data || {};
   if (!publish_id || !/^https:\/\//.test(upload_url || '')) throw err(422, 'لم يرسل تيك توك رابط الرفع');
   let up;
   try {up = await fetch(upload_url, {method: 'PUT', headers: {'content-type': 'video/mp4', 'content-length': String(size), 'content-range': `bytes 0-${size - 1}/${size}`}, body: video, signal: AbortSignal.timeout(300e3)})}
   catch {throw err(424, 'انقطع رفع المقطع إلى تيك توك، حاول مرة أخرى')}
   if (!up.ok) {console.error('tiktok: upload', up.status); throw err(422, 'رفض تيك توك ملف المقطع (' + up.status + ')')}
+  return publish_id;
+}
+
+// mode=direct ينشر مباشرة (video.publish)، وmode=draft يرسل إلى صندوق مسودات تيك توك (video.upload)
+route('POST', '/admin/tiktok/post', async c => {
+  const u = adm(c);
+  hitOr429('ttp|' + u.id, 20);
+  const b = c.b, id = String(b.id || ''), direct = b.mode === 'direct';
+  if (!/^[a-f0-9]{32}$/.test(id) || !fs.existsSync(tmpFile(id))) throw err(400, 'ارفع المقطع أولًا');
+  if (direct) {
+    if (!PRIVACY.includes(b.privacy_level)) throw err(400, 'اختر من يمكنه مشاهدة المقطع');
+    if (b.brand_content_toggle === true && b.privacy_level === 'SELF_ONLY') throw err(400, 'المحتوى المدعوم لا يمكن أن يكون خاصًا');
+  }
+  const publish_id = await publishVideo(fs.readFileSync(tmpFile(id)), direct ? {title: String(b.title ?? '').slice(0, 2200), privacy_level: b.privacy_level, disable_comment: b.disable_comment !== false, disable_duet: b.disable_duet !== false, disable_stitch: b.disable_stitch !== false, brand_content_toggle: b.brand_content_toggle === true, brand_organic_toggle: b.brand_organic_toggle === true} : null);
   try {fs.unlinkSync(tmpFile(id))} catch {}
   audit(u.id, direct ? 'tiktok_post' : 'tiktok_draft', 'publish_id:' + String(publish_id).slice(0, 80));
   return {publish_id};
@@ -199,3 +204,128 @@ route('POST', '/admin/tiktok/progress', async c => {
   const d = j.data || {};
   return {status: d.status || 'UNKNOWN', fail_reason: d.fail_reason || '', post_ids: d.publicaly_available_post_id || []};
 });
+
+
+// ================= جدول النشر =================
+// المشرف (أو أداة tools/tiktok-queue-add.mjs على الخادم) يضيف المقاطع بمواعيدها، والخادم ينشرها وحده في وقتها.
+// النشر التلقائي متوقف حتى يفعّله المشرف من لوحة الإدارة بعد ربط الحساب.
+const QDIR = path.join(path.dirname(FILES_DIR), 'tiktok-queue');
+const qFile = id => path.join(QDIR, 'q' + id + '.mp4');
+const LATE_MS = 2 * 3600e3; // مقطع فات موعده بأكثر من ساعتين لا يُنشر تلقائيًا، حتى لا تُنشر مقاطع متراكمة دفعة واحدة
+const QSET0 = {enabled: false, privacy_level: 'PUBLIC_TO_EVERYONE', allow_comment: true, allow_duet: false, allow_stitch: false, brand_organic: true};
+const qset = () => ({...QSET0, ...(setting('tiktok:queue') || {})});
+const takenSlots = () => all("SELECT post_at FROM tiktok_queue WHERE status IN ('scheduled','posting','posted')").map(r => r.post_at);
+const STATUS_AR = {scheduled: 'مجدول', posting: 'جارٍ النشر', posted: 'نُشر', failed: 'فشل', missed: 'فات موعده', cancelled: 'ملغى'};
+
+route('GET', '/admin/tiktok/queue', c => {
+  adm(c);
+  const items = all("SELECT id,title,post_at,status,size,source,tt_status,error,posted_at FROM tiktok_queue WHERE status<>'cancelled' OR created_at>datetime('now','-7 days') ORDER BY post_at,id LIMIT 300");
+  return {settings: qset(), configured: ready(), connected: !!setting('tiktok:token'), slots: nextSlots(6, takenSlots()), now: Date.now(), status_labels: STATUS_AR, items};
+});
+
+// إضافة مقطع رُفع أجزاءً عبر /admin/tiktok/chunk. post_at: نص بتوقيت السعودية "YYYY-MM-DDTHH:MM"، أو "auto" لأقرب موعد فارغ
+route('POST', '/admin/tiktok/queue', c => {
+  const u = adm(c);
+  const b = c.b, id = String(b.id || '');
+  if (!/^[a-f0-9]{32}$/.test(id) || !fs.existsSync(tmpFile(id))) throw err(400, 'ارفع المقطع أولًا');
+  const title = String(b.title ?? '').trim().slice(0, 2200);
+  const at = !b.post_at || b.post_at === 'auto' ? nextSlots(1, takenSlots())[0] : parseKsa(b.post_at);
+  if (!at) throw err(400, 'موعد النشر غير صالح');
+  if (at < Date.now() + 60e3) throw err(400, 'اختر موعدًا في المستقبل');
+  const size = fs.statSync(tmpFile(id)).size;
+  fs.mkdirSync(QDIR, {recursive: true, mode: 0o700});
+  const qid = Number(run("INSERT INTO tiktok_queue(title,post_at,size,source) VALUES(?,?,?,'admin')", title, at, size).lastInsertRowid);
+  try {fs.renameSync(tmpFile(id), qFile(qid))} catch (e) {run('DELETE FROM tiktok_queue WHERE id=?', qid); throw err(500, 'تعذّر حفظ المقطع')}
+  audit(u.id, 'tiktok_queue_add', qid + ':' + at);
+  return {id: qid, post_at: at};
+});
+
+const editable = id => {const r = get('SELECT * FROM tiktok_queue WHERE id=?', id); if (!r) throw err(404, 'المقطع غير موجود'); if (!['scheduled', 'failed', 'missed'].includes(r.status)) throw err(409, 'لا يمكن تعديل مقطع حالته: ' + (STATUS_AR[r.status] || r.status)); return r};
+
+route('POST', '/admin/tiktok/queue/(\\d+)', c => {
+  const u = adm(c), r = editable(+c.p[0]);
+  const title = c.b.title === undefined ? r.title : String(c.b.title).trim().slice(0, 2200);
+  let at = r.post_at;
+  if (c.b.post_at !== undefined) {at = c.b.post_at === 'auto' ? nextSlots(1, takenSlots())[0] : parseKsa(c.b.post_at); if (!at) throw err(400, 'موعد النشر غير صالح'); if (at < Date.now() + 60e3) throw err(400, 'اختر موعدًا في المستقبل')}
+  if (!fs.existsSync(qFile(r.id))) throw err(409, 'ملف المقطع غير موجود على الخادم، أضفه من جديد');
+  run("UPDATE tiktok_queue SET title=?,post_at=?,status='scheduled',error=NULL WHERE id=?", title, at, r.id);
+  audit(u.id, 'tiktok_queue_edit', r.id + ':' + at);
+  return {ok: 1, post_at: at};
+});
+
+route('POST', '/admin/tiktok/queue/(\\d+)/cancel', c => {
+  const u = adm(c), r = editable(+c.p[0]);
+  run("UPDATE tiktok_queue SET status='cancelled' WHERE id=?", r.id);
+  try {fs.unlinkSync(qFile(r.id))} catch {}
+  audit(u.id, 'tiktok_queue_cancel', String(r.id));
+  return {ok: 1};
+});
+
+// يوزّع المقاطع التي فات موعدها أو فشلت على أقرب المواعيد الفارغة، بالترتيب
+route('POST', '/admin/tiktok/queue/respread', c => {
+  const u = adm(c);
+  const rows = all("SELECT id FROM tiktok_queue WHERE status IN ('missed','failed') OR (status='scheduled' AND post_at<?) ORDER BY post_at,id", Date.now() + 60e3);
+  const taken = takenSlots().filter(t => t >= Date.now());
+  const slots = nextSlots(rows.length, taken);
+  rows.forEach((r, i) => run("UPDATE tiktok_queue SET post_at=?,status='scheduled',error=NULL WHERE id=?", slots[i], r.id));
+  if (rows.length) audit(u.id, 'tiktok_queue_respread', String(rows.length));
+  return {moved: rows.length};
+});
+
+route('POST', '/admin/tiktok/queue-settings', c => {
+  const u = adm(c), b = c.b, cur = qset();
+  const next = {...cur};
+  if (b.privacy_level !== undefined) {if (!PRIVACY.includes(b.privacy_level)) throw err(400, 'اختر من يمكنه مشاهدة المقاطع'); next.privacy_level = b.privacy_level}
+  for (const k of ['allow_comment', 'allow_duet', 'allow_stitch', 'brand_organic']) if (b[k] !== undefined) next[k] = b[k] === true;
+  if (b.enabled !== undefined) {
+    next.enabled = b.enabled === true;
+    if (next.enabled && !(ready() && setting('tiktok:token'))) throw err(409, 'اربط حساب تيك توك أولًا، ثم فعّل النشر التلقائي');
+  }
+  save('tiktok:queue', next);
+  audit(u.id, 'tiktok_queue_settings', JSON.stringify(next).slice(0, 300));
+  return next;
+});
+
+// ---- الناشر الخلفي: كل دقيقة ينشر مقطعًا واحدًا حان موعده، ويتابع حالة آخر مقطع نُشر ----
+run("UPDATE tiktok_queue SET status='failed',error='انقطع النشر بإعادة تشغيل الخادم. تأكد من حساب تيك توك قبل إعادة الجدولة، حتى لا يتكرر المقطع' WHERE status='posting'");
+const ownerId = () => get("SELECT id FROM users WHERE role='admin' ORDER BY id LIMIT 1")?.id;
+let qBusy = false;
+async function queueTick() {
+  if (qBusy) return;
+  qBusy = true;
+  try {
+    const linked = ready() && !!setting('tiktok:token');
+    if (!linked) return;
+    // متابعة حالة مقطع نُشر خلال آخر يوم ولم تُعرف نتيجته النهائية بعد
+    const p = get("SELECT id,publish_id FROM tiktok_queue WHERE status='posted' AND publish_id IS NOT NULL AND (tt_status IS NULL OR tt_status NOT IN ('PUBLISH_COMPLETE','FAILED','SEND_TO_USER_INBOX')) AND posted_at>? ORDER BY id LIMIT 1", Date.now() - 864e5);
+    if (p) try {
+      const j = await tt(API + '/post/publish/status/fetch/', {method: 'POST', headers: await bearer(), body: JSON.stringify({publish_id: p.publish_id})});
+      const st = j.data?.status || null;
+      run('UPDATE tiktok_queue SET tt_status=?,error=? WHERE id=?', st, st === 'FAILED' ? 'رفضه تيك توك بعد الرفع: ' + String(j.data?.fail_reason || '').slice(0, 200) : null, p.id);
+      if (st === 'FAILED') {const o = ownerId(); if (o) notify(o, 'تيك توك رفض مقطعًا مجدولًا بعد رفعه، راجع جدول المقاطع', '#/manage/tiktok', {mail: true})}
+    } catch {}
+    const s = qset();
+    if (!s.enabled) return;
+    const now = Date.now();
+    run("UPDATE tiktok_queue SET status='missed',error='فات موعد النشر بأكثر من ساعتين، فلم يُنشر تلقائيًا' WHERE status='scheduled' AND post_at<?", now - LATE_MS);
+    const due = get("SELECT * FROM tiktok_queue WHERE status='scheduled' AND post_at<=? ORDER BY post_at,id LIMIT 1", now);
+    if (!due) return;
+    if (!run("UPDATE tiktok_queue SET status='posting',attempts=attempts+1 WHERE id=? AND status='scheduled'", due.id).changes) return;
+    try {
+      if (!fs.existsSync(qFile(due.id))) throw err(409, 'ملف المقطع غير موجود على الخادم');
+      const cr = (await tt(API + '/post/publish/creator_info/query/', {method: 'POST', headers: await bearer(), body: '{}'})).data || {};
+      if (!(cr.privacy_level_options || []).includes(s.privacy_level)) throw err(409, 'خيار المشاهدة المحفوظ في إعدادات الجدول غير متاح لهذا الحساب، غيّره من جدول المقاطع');
+      const publish_id = await publishVideo(fs.readFileSync(qFile(due.id)), {title: due.title, privacy_level: s.privacy_level, disable_comment: !s.allow_comment || !!cr.comment_disabled, disable_duet: !s.allow_duet || !!cr.duet_disabled, disable_stitch: !s.allow_stitch || !!cr.stitch_disabled, brand_content_toggle: false, brand_organic_toggle: !!s.brand_organic});
+      run("UPDATE tiktok_queue SET status='posted',publish_id=?,posted_at=?,error=NULL WHERE id=?", String(publish_id).slice(0, 120), Date.now(), due.id);
+      try {fs.unlinkSync(qFile(due.id))} catch {}
+      audit(null, 'tiktok_queue_post', due.id + ':' + String(publish_id).slice(0, 80));
+    } catch (e) {
+      run("UPDATE tiktok_queue SET status='failed',error=? WHERE id=?", String(e.message || e).slice(0, 300), due.id);
+      console.error('tiktok queue:', due.id, e.message);
+      const o = ownerId(); if (o) notify(o, 'تعذّر نشر مقطع مجدول على تيك توك: ' + String(e.message || '').slice(0, 120), '#/manage/tiktok', {mail: true});
+    }
+  } catch (e) {console.error('tiktok queue tick:', e.message)}
+  finally {qBusy = false}
+}
+setTimeout(queueTick, 30e3).unref();
+setInterval(queueTick, 60e3).unref();
