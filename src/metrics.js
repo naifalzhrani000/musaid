@@ -1,5 +1,6 @@
 // قياس أداء الخادم في الذاكرة (بدون مكتبات خارجية). يُصفَّر عند إعادة التشغيل.
 import {monitorEventLoopDelay} from 'node:perf_hooks';
+import os from 'node:os';
 
 const MIN = 60000, KEEP = 60;           // 60 دقيقة من الشرائح
 const buckets = new Map();               // minuteStart -> {req,e4,e5,ms}
@@ -43,7 +44,7 @@ export function snapshot() {
     series.push({req: b ? b.req : 0, err: b ? b.e5 : 0});
   }
   const list = [...routes.entries()].map(([k, v]) => ({route: k, n: v.n, avg_ms: r1(v.ms / v.n), max_ms: r1(v.max), errors: v.e}));
-  const mem = process.memoryUsage();
+  const mem = process.memoryUsage(), sysTotal = os.totalmem(), sysFree = os.freemem();
   return {
     since: new Date(startedAt).toISOString(),
     requests: total, errors_4xx: e4, errors_5xx: e5,
@@ -53,7 +54,9 @@ export function snapshot() {
     per_minute: series,
     slow_routes: list.filter(x => x.n >= 3).sort((a, b) => b.avg_ms - a.avg_ms).slice(0, 5),
     error_routes: list.filter(x => x.errors > 0).sort((a, b) => b.errors - a.errors).slice(0, 5),
-    memory: {rss: mem.rss, heap_used: mem.heapUsed, heap_total: mem.heapTotal, heap_pct: mem.heapTotal ? Math.round(mem.heapUsed / mem.heapTotal * 100) : 0},
+    memory: {rss: mem.rss, heap_used: mem.heapUsed, heap_total: mem.heapTotal, heap_pct: mem.heapTotal ? Math.round(mem.heapUsed / mem.heapTotal * 100) : 0,
+      // النسبة المعروضة: ذاكرة الخادم المستخدمة فعليًا (حجز المحرك الداخلي يرتفع دائمًا ولا يدل على ضغط)
+      sys_total: sysTotal, sys_free: sysFree, sys_pct: sysTotal ? Math.round((sysTotal - sysFree) / sysTotal * 100) : 0},
     loop_lag_ms: r1((loop.mean || 0) / 1e6),
     loop_lag_p99_ms: r1((loop.percentile(99) || 0) / 1e6)
   };

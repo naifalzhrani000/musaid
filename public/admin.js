@@ -268,7 +268,7 @@ const monHtml=(m)=>{
         ${kp('متوسط الاستجابة',f(F.avg_ms)+' م.ث',F.avg_ms>800?'warn':'')}
         ${kp('أبطأ 5% من الطلبات',f(F.p95_ms)+' م.ث',F.p95_ms>1500?'warn':'')}
         ${kp('نسبة أخطاء الخادم',f(F.error_rate)+'%',F.error_rate>=5?'crit':F.error_rate>0?'warn':'',f(F.errors_5xx)+' خطأ')}
-        ${kp('الذاكرة',f((F.memory||{}).heap_pct)+'%',(F.memory||{}).heap_pct>=90?'warn':'',((F.memory||{}).rss/1048576).toFixed(0)+' م.ب')}
+        ${(()=>{const M=F.memory||{},gb=b=>(b/1073741824).toFixed(1);return kp('ذاكرة الخادم',f(M.sys_pct)+'%',M.sys_pct>=90?'warn':'','الموقع '+((M.rss||0)/1048576).toFixed(0)+' م.ب من '+gb(M.sys_total||0)+' ق.ب')})()}
         ${kp('تأخر المعالجة',f(F.loop_lag_p99_ms)+' م.ث',F.loop_lag_p99_ms>200?'warn':'')}
       </div>
       <div class=mon-ch><small>الطلبات في آخر 30 دقيقة <span class=mon-lg>الأحمر = أخطاء خادم</span></small>${chart}</div>

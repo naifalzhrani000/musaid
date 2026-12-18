@@ -200,7 +200,7 @@ route('GET','/admin/monitor',c=>{
   if(perf.requests>=20&&perf.error_rate>=5)add('critical','نسبة أخطاء الخادم مرتفعة: '+perf.error_rate+'%','home');
   else if(perf.errors_5xx>0)add('warn','أخطاء خادم منذ آخر تشغيل: '+perf.errors_5xx,'home');
   if(perf.p95_ms>1500)add('warn','بطء في الاستجابة (الأبطأ 5%): '+perf.p95_ms+' مللي ثانية','home');
-  if(perf.memory.heap_pct>=90)add('warn','استهلاك الذاكرة مرتفع: '+perf.memory.heap_pct+'%','home');
+  if(perf.memory.sys_pct>=90)add('warn','ذاكرة الخادم شبه ممتلئة: '+perf.memory.sys_pct+'%','home');
   if(perf.loop_lag_p99_ms>200)add('warn','تأخر في معالجة الطلبات: '+perf.loop_lag_p99_ms+' مللي ثانية','home');
   if(bkAge===null)add('warn','لا توجد نسخة احتياطية بعد','sys');
   else if(bkAge>48)add('warn','آخر نسخة احتياطية قبل '+Math.round(bkAge)+' ساعة','sys');
