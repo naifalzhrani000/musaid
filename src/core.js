@@ -1,5 +1,6 @@
 import {sendWebPush,vapidProblem,cleanKey,pushFailure} from './push-crypto.js';
 import {SKILL_SEED, ASSIST_CITIES, CANCEL_REASONS, CATALOG, EXTRA_KEYWORDS, NEW_CATALOG} from '../data.js';
+import {SA_CITIES} from './saudi-cities.js';
 import {DatabaseSync} from 'node:sqlite';
 import * as SQLITE from 'node:sqlite';
 import os from 'node:os';
@@ -326,7 +327,7 @@ const cityCoverage=city=>{
   return{total,covered,pct,open:pct>=CITY_OPEN_PCT};
 };
 // بعد بلوغ العتبة تبقى المدينة مفتوحة حتى لو انخفض العدد لاحقًا
-// إطلاق تدريجي: إذا ضُبط LAUNCH_CITIES (مثل: الدمام) تقتصر الخدمة على المدن المفتوحة، ولا تُفتح مدينة جديدة إلا يدويًا من لوحة الإدارة
+// إطلاق تدريجي: إذا ضُبط LAUNCH_CITIES (مثل: الدمام) تقتصر الخدمة على المدن المفتوحة. تُفتح المدينة تلقائيًا بأول مساعد نشط فيها (autoOpenCity) أو يدويًا من لوحة الإدارة
 const LAUNCH_CITIES=String(process.env.LAUNCH_CITIES||'').split(/[,،]/).map(s=>s.trim()).filter(Boolean);
 const cityGate=()=>LAUNCH_CITIES.length>0;
 const cityKey=s=>normAr(s).replace(/^ال/,'').replace(/\s+/g,' ');
@@ -338,6 +339,25 @@ const openCityOf=city=>openedCities().find(c=>cityMatch(city,c))||null;
 const cityStatus=u=>{if(!u)return null;if(!cityGate()||u.role==='admin')return 'open';if(!String(u.city||'').trim())return 'unset';return openCityOf(u.city)?'open':'soon'};
 // أول تشغيل مع LAUNCH_CITIES: تصبح المدن المفتوحة هي مدن الإطلاق فقط (مرة واحدة، ثم تُدار من لوحة الإدارة)
 if(cityGate()&&!get("SELECT 1 x FROM settings WHERE key='city_launch_seeded'")){run("INSERT INTO settings(key,value) VALUES('opened_cities',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",JSON.stringify(LAUNCH_CITIES));run("INSERT INTO settings(key,value) VALUES('city_launch_seeded','1') ON CONFLICT(key) DO NOTHING")}
+// فتح تلقائي: أول مساعد (فني أو متجر) نشط يسجّل في مدينة يفتحها فورًا لاستقبال الطلبات.
+// المدينة التي أغلقها المشرف يدويًا (closed_cities) لا تُفتح تلقائيًا حتى يفتحها هو.
+const closedCities=()=>{let l=[];try{l=JSON.parse(SET().closed_cities||'[]')}catch{}return Array.isArray(l)?l:[]};
+const autoOpenCity=uid=>{try{
+  if(!cityGate())return null;
+  const u=get('SELECT id,city,account_type,active,flagged FROM users WHERE id=?',uid);
+  if(!u||u.account_type!=='helper'||u.active!==1||u.flagged)return null;
+  const raw=String(u.city||'').trim();if(!raw||openCityOf(raw))return null;
+  const city=SA_CITIES.find(c=>cityMatch(raw,c));if(!city)return null;
+  if(closedCities().some(c=>cityMatch(city,c)))return null;
+  const list=openedCities();if(list.includes(city))return null;list.push(city);
+  run("INSERT INTO settings(key,value) VALUES('opened_cities',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",JSON.stringify(list));
+  for(const r of all("SELECT id,role,city FROM users WHERE active=1 AND city IS NOT NULL AND city<>''")){
+    if(r.role==='admin'||!cityMatch(r.city,city)||r.id===u.id)continue;
+    try{notify(r.id,`أبشر! خدمات مُصلح وصلت إلى ${city}، ويمكنك الآن طلب فني سباكة أو كهرباء موثوق.`,'#/')}catch{}
+  }
+  for(const a of all("SELECT id FROM users WHERE role='admin'"))try{notify(a.id,`فُتحت مدينة ${city} تلقائيًا بتسجيل أول مساعد فيها`,'#/manage/home')}catch{}
+  return city;
+}catch(e){console.error('autoOpenCity',e.message);return null}};
 const cityOpen=city=>{
   if(cityGate())return !!openCityOf(city);
   let list=[];try{list=JSON.parse(SET().opened_cities||'[]')}catch{}
@@ -348,9 +368,12 @@ const cityOpen=city=>{
   return true;
 };
 
+// عند التشغيل: تُفتح مدن المساعدين الحاليين الذين سجّلوا قبل ميزة الفتح التلقائي
+if(cityGate())for(const r of all("SELECT id FROM users WHERE account_type='helper' AND active=1 AND flagged=0 AND city IS NOT NULL AND city<>''"))autoOpenCity(r.id);
+
 // مسافة مباشرة بالكيلومتر بين نقطتين (Haversine)، تُقرَّب لأقرب 0.1
 const distKm=(a,b,c2,d)=>{if([a,b,c2,d].some(v=>v==null||!Number.isFinite(+v)))return null;const r=x=>x*Math.PI/180,dl=r(c2-a),dn=r(d-b),h=Math.sin(dl/2)**2+Math.cos(r(a))*Math.cos(r(c2))*Math.sin(dn/2)**2;return Math.round(12742*Math.asin(Math.sqrt(h))*10)/10};
-export {notifySignup, ssePush, sseOpen, sseCount, fileAt, FILES_DIR, saveFile, readFile, migrateFiles, sweepFiles, distKm,pushCfg,pushKeyProblem,pushTest,verified,cityCoverage,cityOpen,CITY_OPEN_PCT,cityGate,cityKey,cityMatch,openCityOf,openedCities,cityStatus,macOf,DB_PATH, notifyEmail, RESTORE_PENDING, route, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, chatUnreadOf, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, PV, TERMS_VERSION, VERIFY_REQUIRED, cleanSections, hesc, issueVerify, own, pledgeBody, resolveSkills, saveSections, saveSpecialties, sendMail, sha, ACT, applyPenalty, blocked, cleanSearch, hx, likeEsc, matchSections, msgMailAt, notifyMessageMail, stripAl, toksOf, hitOr429, otpCode, otpLocked, otpFail, can, helperOf, clientOf, ensureCommission, commissionPctFor, COMMISSION_PCT, syncCashHold, safeLink, vacuumTo, backupTo, hashAsync, checkAsync};
+export {autoOpenCity, closedCities, notifySignup, ssePush, sseOpen, sseCount, fileAt, FILES_DIR, saveFile, readFile, migrateFiles, sweepFiles, distKm,pushCfg,pushKeyProblem,pushTest,verified,cityCoverage,cityOpen,CITY_OPEN_PCT,cityGate,cityKey,cityMatch,openCityOf,openedCities,cityStatus,macOf,DB_PATH, notifyEmail, RESTORE_PENDING, route, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, chatUnreadOf, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, PV, TERMS_VERSION, VERIFY_REQUIRED, cleanSections, hesc, issueVerify, own, pledgeBody, resolveSkills, saveSections, saveSpecialties, sendMail, sha, ACT, applyPenalty, blocked, cleanSearch, hx, likeEsc, matchSections, msgMailAt, notifyMessageMail, stripAl, toksOf, hitOr429, otpCode, otpLocked, otpFail, can, helperOf, clientOf, ensureCommission, commissionPctFor, COMMISSION_PCT, syncCashHold, safeLink, vacuumTo, backupTo, hashAsync, checkAsync};
 
 // تنظيف محاولات الدخول القديمة عند التشغيل (الجدول كان ينمو بلا حد)
 try{run('DELETE FROM login_attempts WHERE t<?',Date.now()-864e5)}catch{}

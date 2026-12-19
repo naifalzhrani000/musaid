@@ -1469,6 +1469,27 @@ assert.equal((await a('/admin/cities/close','POST',{city:'جدة'})).s,404);
 const cov=(await a('/admin/city-coverage')).j;assert.equal(cov.find(x=>x.city==='الدمام').open,true);assert.equal(cov.find(x=>x.city==='الرياض').open,false);
 }finally{p.kill()}});
 
+test('فتح تلقائي: أول فني أو متجر في مدينة يفتحها فورًا، وإغلاق المشرف اليدوي يُحترم',async()=>{
+const dbf=join(tmpdir(),'auto'+Date.now()+'.db');
+const p=spawn('node',['server.js'],{env:{...process.env,RESEND_API_KEY:'',REGISTER_PER_HOUR:'100',PORT:3990,DB_FILE:dbf,ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'x',LAUNCH_CITIES:'الدمام'},stdio:'ignore'});
+try{await waitForHealth(3990,p);
+const mk=()=>{let ck='';return async(pa,m='GET',b)=>{const r=await fetch('http://localhost:3990/api'+pa,{method:m,headers:{'content-type':'application/json',cookie:ck},body:b?JSON.stringify(b):undefined});ck=r.headers.get('set-cookie')?.split(';')[0]||ck;return{s:r.status,j:await r.json().catch(()=>({}))}}};
+const reg=(c,email,city)=>c('/register','POST',{name:'مدينة '+email,email,password:'12345678',terms:1,age:1,phone:ph(),city});
+const cl=mk();await reg(cl,'jclient@t.sa','جدة');assert.equal((await cl('/me')).j.city_status,'soon','جدة مغلقة قبل أي مساعد');
+const h=mk();await reg(h,'jtech@t.sa','جدة');const cats=(await h('/skills')).j.categories;
+const t=await h('/me/account-type','POST',{type:'helper',helper_type:'establishment',category_ids:[cats[0].id]});
+assert.equal(t.s,200);assert.equal(t.j.opened_city,'جدة','أول مساعد يفتح المدينة');
+assert.equal((await cl('/me')).j.city_status,'open','العميل يستقبل الخدمة فورًا');
+assert.match(JSON.stringify((await cl('/notifications')).j),/وصلت إلى جدة/);
+assert.equal((await h('/me/account-type','POST',{type:'helper',helper_type:'establishment',category_ids:[cats[0].id]})).j.opened_city,null,'لا تُفتح مرتين');
+const a=mk();await reg(a,'boss2@t.sa','الدمام');{const x=new DatabaseSync(dbf);x.prepare("UPDATE users SET role='admin',email_verified=1 WHERE email='boss2@t.sa'").run();x.close()}
+assert.equal((await a('/admin/cities/close','POST',{city:'جدة'})).s,200);
+assert.equal((await h('/profile','POST',{name:'مدينة jtech',city:'جدة'})).s,200);
+assert.equal((await cl('/me')).j.city_status,'soon','المدينة التي أغلقها المشرف لا تُفتح تلقائيًا');
+assert.equal((await a('/admin/cities/open','POST',{city:'جدة'})).s,200);assert.equal((await cl('/me')).j.city_status,'open');
+const c2=mk();await reg(c2,'abha@t.sa','أبها');await c2('/me/account-type','POST',{type:'client'});assert.equal((await c2('/me')).j.city_status,'soon','العميل وحده لا يفتح مدينته');
+}finally{p.kill()}});
+
 test('جدول تيك توك: مواعيد السعودية الثلاثة، وتعديل وإلغاء، والنشر التلقائي لا يُفعَّل دون ربط',async()=>{
 const {nextSlots,parseKsa}=await import('./src/tiktok-slots.js');const {dirname}=await import('node:path');
 const base=Date.UTC(2026,11,19,6,30);// 9:30 صباحًا بتوقيت السعودية

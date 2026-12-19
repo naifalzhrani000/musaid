@@ -222,7 +222,7 @@ const citySel=$('#pf select[name=city]');if(citySel)citySel.onchange=async()=>{c
 $('#locBtn').onclick=()=>{if(!navigator.geolocation){toast('المتصفح لا يدعم تحديد الموقع',1);return}$('#locSt').textContent='جارٍ تحديد الموقع…';navigator.geolocation.getCurrentPosition(async p=>{try{await api('/me/location','POST',{lat:p.coords.latitude,lng:p.coords.longitude});me=await api('/me');$('#locSt').textContent='تم حفظ موقعك';$('#locBtn').textContent='تحديث موقعي';toast('تم حفظ موقعك')}catch(x){$('#locSt').textContent=me.user.lat!=null?'تم حفظ موقعك':'لم يُحدَّد بعد';toast(x.message,1)}},e=>{$('#locSt').textContent=me.user.lat!=null?'تم حفظ موقعك':'لم يُحدَّد بعد';toast(e.code===1?'لم تسمح بالوصول للموقع، فعّل الإذن من إعدادات المتصفح':'تعذّر تحديد موقعك، حاول مرة أخرى',1)},{enableHighAccuracy:true,timeout:15000,maximumAge:0})};
 if($('#locClr'))$('#locClr').onclick=async()=>{try{await api('/me/location','POST',{clear:1});await boot();toast('تمت إزالة موقعك');await route()}catch(x){toast(x.message,1)}};
 if($('#crF'))$('#crF').onsubmit=sub(async b=>{await api('/me/cr','POST',{cr_number:b.cr_number});await boot();toast('تم حفظ السجل، وبانتظار تحقق الإدارة');reprofile()});
-if($('#modeT'))$('#modeT').onchange=async e=>{if(e.target.checked){location.hash='#/profile/specs';toast('أكمل تسجيلك كمساعد من هنا');return}if(!confirm('سيتم إخفاء أقسامك من البحث. متابعة؟')){e.target.checked=true;return}try{await api('/me/account-type','POST',{type:'client'});await boot();toast('تم التحويل إلى عميل');reprofile()}catch(x){e.target.checked=true;toast(x.message,1)}};
+if($('#modeT'))$('#modeT').onchange=async e=>{if(e.target.checked){earnPopup(()=>{location.hash='#/profile/specs';toast('أكمل تسجيلك كمساعد من هنا')},()=>{e.target.checked=false});return}if(!confirm('سيتم إخفاء أقسامك من البحث. متابعة؟')){e.target.checked=true;return}try{await api('/me/account-type','POST',{type:'client'});await boot();toast('تم التحويل إلى عميل');reprofile()}catch(x){e.target.checked=true;toast(x.message,1)}};
 if($('#toHelper'))$('#toHelper').onchange=specLimit;if($('#toHelper'))$('#toHelper').onsubmit=sub(async b=>{const ids=[...document.querySelectorAll('#toHelper input[name=cat]:checked')].map(x=>+x.value);const ht=(document.querySelector('#toHelper input[name=helper_type]:checked')||{}).value;await api('/me/account-type','POST',{type:'helper',category_ids:ids,helper_type:ht});await boot();toast('تم التسجيل كمقدّم خدمة');reprofile()});
 if($('#pushf'))pushActive().then(a=>{const i=$('#pushf input');if(i&&!a)i.checked=false});
 if($('#pushf'))$('#pushf input').onchange=async e=>{if(e.target.checked){if(!(await enablePush())){e.target.checked=false;return}me.user.push_enabled=1}else{try{await api('/push/pref','POST',{enabled:false});me.user.push_enabled=0;toast('أُوقفت إشعارات الدفع')}catch(x){toast(x.message,1);e.target.checked=true}}};
@@ -458,6 +458,21 @@ async function route(){const h=location.hash||'#/';if(h==='#/logout'){history.re
 if(me.user&&me.city_status&&me.city_status!=='open'&&!/^#\/(profile|notifs|verify-email|terms|privacy|contact)/.test(h)){soonPage();return}
 for(const[re,f]of routes){const m=re.exec(h);if(m){try{await f(m[1],m[2]);fillCities(app);addBack(h)}catch(e){app.innerHTML=`<div class=empty>${esc(e.message)}</div>`}return}}
 if(h==='#list'||h==='#/'||h==='#')return home();home()}
+// نافذة ترحيب عند تفعيل خيار المساعد: مصدر دخل إضافي، ثم يكمل التسجيل بتخصصاته كما هي
+const earnPopup=(go,cancel)=>{const o=document.createElement('div');o.className='ov earn-ov';o.innerHTML=`<div class="mo earn" role=dialog aria-modal=true aria-labelledby=earnT>
+<div class=earn-ic aria-hidden=true>💼</div>
+<h3 id=earnT>دخلٌ إضافي ينتظرك</h3>
+<p class=earn-lead>سواءٌ كنتَ فنيًّا أو صاحبَ متجر، أو أيًّا كان عملك، تستطيع أن تكسب رزقك مع مُصلح.</p>
+<ol class=earn-steps>
+<li><b>١</b><span>يصلك طلبٌ من عميلٍ قريبٍ منك</span></li>
+<li><b>٢</b><span>تُرسل إليه السبّاك أو الكهربائي المناسب، تمامًا كما يفعل المقاول</span></li>
+<li><b>٣</b><span>تُنجَز المهمة، ويصلك دخلك</span></li>
+</ol>
+<p class=earn-note>كل ما عليك: تستقبل الطلب وتُوصل الفني إلى العميل.</p>
+<button class="btn earn-go">ابدأ كمساعد</button><button class="btn ghost earn-no" type=button>ليس الآن</button></div>`;
+const close=()=>{o.remove();document.removeEventListener('keydown',esc_)};const esc_=ev=>{if(ev.key==='Escape'){close();cancel&&cancel()}};
+o.querySelector('.earn-go').onclick=()=>{close();go()};o.querySelector('.earn-no').onclick=()=>{close();cancel&&cancel()};
+o.onclick=ev=>{if(ev.target===o){close();cancel&&cancel()}};document.addEventListener('keydown',esc_);document.body.append(o);o.querySelector('.earn-go').focus()};
 const modal=(t,x)=>{const o=document.createElement('div');o.className='ov';o.innerHTML=`<div class=mo><h3 style="margin:0">${esc(t)}</h3><div class=pre>${esc(x)}</div><button class=btn>إغلاق</button></div>`;o.querySelector('button').onclick=()=>o.remove();document.body.append(o)};
 
 // قائمة المدن: المفتوحة أولًا ("متاح الآن")، وبقية المدن "قريبًا" حين يكون الإطلاق التدريجي مفعّلًا

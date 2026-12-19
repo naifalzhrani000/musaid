@@ -1863,3 +1863,16 @@ body .mg-shell.mg-dark .mg-main .s-violet .stat-ic,body .mg-shell.mg-dark .mg-ma
 body .mg-shell.mg-dark .mg-main .mon-lg{color:var(--ad-bad-tx)!important}
 /* خلفية الصفحة حول اللوحة في الوضع الداكن (كانت تظهر حافة فاتحة على الجانبين) */
 html:has(.mg-shell.mg-dark),body:has(.mg-shell.mg-dark){background:#0f0c17!important}
+
+/* نافذة «دخل إضافي» عند تفعيل خيار المساعد */
+.earn{text-align:center;gap:12px;max-width:420px;padding:24px 20px;animation:earnIn .22s ease-out}
+.earn-ic{width:64px;height:64px;margin:0 auto;border-radius:50%;display:grid;place-items:center;font-size:30px;background:linear-gradient(135deg,#efedfa,#e3dcff)}
+.earn h3{margin:0;font-size:22px;color:var(--p,#5331b6)}
+.earn-lead{margin:0;line-height:1.8;color:#3b3650}
+.earn-steps{list-style:none;margin:4px 0;padding:0;display:grid;gap:8px;text-align:start}
+.earn-steps li{display:flex;align-items:center;gap:10px;background:#f7f5ff;border:1px solid #ebe8f7;border-radius:12px;padding:10px 12px;line-height:1.6}
+.earn-steps b{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--p,#5331b6);color:#fff;font-size:14px}
+.earn-note{margin:0;font-weight:700;color:#3b3650}
+.earn .earn-no{background:transparent;color:#625a76;box-shadow:none}
+@keyframes earnIn{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.earn{animation:none}}
