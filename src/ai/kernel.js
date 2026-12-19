@@ -1,7 +1,7 @@
 // نواة مركز الذكاء: الإعدادات، الصلاحيات، سجل التدقيق المقفل، الأدوات المسموحة، زر الإيقاف الطارئ.
 // لا يوجد هنا أي اتصال بمزود خارجي: كل القرارات قواعد برمجية ثابتة وقابلة للاختبار، والتكلفة صفر.
 import crypto from 'node:crypto';
-import {db,all,get,run,err,notify,audit} from '../core.js';
+import {db,all,get,run,err,notify,audit,cityRecheck} from '../core.js';
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS ai_config(key TEXT PRIMARY KEY,value TEXT NOT NULL,updated_by INT,updated_at TEXT DEFAULT CURRENT_TIMESTAMP);
@@ -66,7 +66,7 @@ export const TOOLS={
   send_notice:{title:'إرسال إشعار داخل المنصة',risk:'low',cap:'auto',allow:['guard','support','ops'],
     exec:a=>{const u=get('SELECT id FROM users WHERE id=? AND active=1',a.user_id);if(!u)return 'skipped:no_user';notify(u.id,String(a.text).slice(0,300),a.link||null,{mail:false});return 'sent'}},
   flag_user:{title:'وضع الحساب قيد المراجعة',risk:'high',cap:'approval',allow:['guard','support'],
-    exec:a=>{const u=get('SELECT id,role FROM users WHERE id=?',a.user_id);if(protectedUser(u))throw err(400,'لا يمكن تقييد هذا الحساب');run('UPDATE users SET flagged=1 WHERE id=?',u.id);return 'flagged'},
+    exec:a=>{const u=get('SELECT id,role FROM users WHERE id=?',a.user_id);if(protectedUser(u))throw err(400,'لا يمكن تقييد هذا الحساب');run('UPDATE users SET flagged=1 WHERE id=?',u.id);cityRecheck(u.id,get('SELECT city FROM users WHERE id=?',u.id)?.city);return 'flagged'},
     undo:a=>{run('UPDATE users SET flagged=0 WHERE id=?',a.user_id);return 'unflagged'}},
   suspend_user:{title:'إيقاف الحساب مؤقتًا 7 أيام',risk:'high',cap:'approval',allow:['guard'],
     exec:a=>{const u=get('SELECT id,role FROM users WHERE id=?',a.user_id);if(protectedUser(u))throw err(400,'لا يمكن إيقاف هذا الحساب');run("UPDATE users SET suspended_until=datetime('now','+7 days') WHERE id=?",u.id);run('DELETE FROM sessions WHERE user_id=?',u.id);return 'suspended_7d'},

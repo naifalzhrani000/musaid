@@ -1487,6 +1487,21 @@ assert.equal((await a('/admin/cities/close','POST',{city:'جدة'})).s,200);
 assert.equal((await h('/profile','POST',{name:'مدينة jtech',city:'جدة'})).s,200);
 assert.equal((await cl('/me')).j.city_status,'soon','المدينة التي أغلقها المشرف لا تُفتح تلقائيًا');
 assert.equal((await a('/admin/cities/open','POST',{city:'جدة'})).s,200);assert.equal((await cl('/me')).j.city_status,'open');
+const r2city=async()=>JSON.stringify((await (async()=>{const x=mk();await reg(x,'rcheck'+Date.now()+'@t.sa','الرياض');return x('/me')})()).j.city_status)==='"open"';
+// إغلاق تلقائي: آخر مساعد يغادر فتُغلق المدينة، ويعود فتنفتح
+const h2=mk();await reg(h2,'jtech2@t.sa','جدة');await h2('/me/account-type','POST',{type:'helper',helper_type:'company',category_ids:[cats[0].id]});
+assert.equal((await h('/me/account-type','POST',{type:'client'})).j.closed_city,null,'ما زال في جدة مساعد آخر');
+assert.equal((await cl('/me')).j.city_status,'open');
+assert.equal((await h2('/me/city','POST',{city:'الرياض'})).s,200);
+assert.equal((await cl('/me')).j.city_status,'soon','آخر مساعد نقل مدينته فأُغلقت جدة');
+assert.equal((await r2city()),true);
+assert.equal((await h2('/me/account-type','POST',{type:'client'})).j.closed_city,'الرياض','إطفاء زر المساعد يغلق مدينته إن خلت');
+assert.equal((await h('/me/account-type','POST',{type:'helper',helper_type:'establishment',category_ids:[cats[0].id]})).j.opened_city,'جدة','تفعيل مساعد يعيد فتحها');
+assert.equal((await cl('/me')).j.city_status,'open');
+const hid=(await h('/me')).j.user.id;assert.equal((await a('/admin/users/'+hid+'/active','POST',{active:0,reason:'تجربة التعطيل'})).s,200);
+assert.equal((await cl('/me')).j.city_status,'soon','تعطيل آخر مساعد من الإدارة يغلق المدينة');
+const dh=mk();await reg(dh,'dtech@t.sa','الدمام');await dh('/me/account-type','POST',{type:'helper',helper_type:'establishment',category_ids:[cats[0].id]});
+assert.equal((await dh('/me/account-type','POST',{type:'client'})).j.closed_city,null,'مدينة الإطلاق لا تُغلق تلقائيًا');
 const c2=mk();await reg(c2,'abha@t.sa','أبها');await c2('/me/account-type','POST',{type:'client'});assert.equal((await c2('/me')).j.city_status,'soon','العميل وحده لا يفتح مدينته');
 }finally{p.kill()}});
 

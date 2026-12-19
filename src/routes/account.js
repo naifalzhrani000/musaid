@@ -1,5 +1,5 @@
 
-import {cityGate, cityStatus, openedCities, autoOpenCity} from '../core.js';
+import {cityGate, cityStatus, openedCities, autoOpenCity, cityRecheck} from '../core.js';
 import {SA_CITIES} from '../saudi-cities.js';
 import {DatabaseSync} from 'node:sqlite';
 import os from 'node:os';
@@ -34,13 +34,13 @@ route('POST','/me/location',c=>{const u=need(c);if(c.b.clear){run('UPDATE users 
 const lat=Number(c.b.lat),lng=Number(c.b.lng);if(!Number.isFinite(lat)||!Number.isFinite(lng)||lat<-90||lat>90||lng<-180||lng>180)throw err(400,'إحداثيات الموقع غير صالحة');
 const la=Math.round(lat*1e5)/1e5,ln=Math.round(lng*1e5)/1e5;run('UPDATE users SET lat=?,lng=? WHERE id=?',la,ln,u.id);
 if(u.account_type==='helper')run('UPDATE users SET map_url=? WHERE id=?','https://www.google.com/maps?q='+la+','+ln,u.id);return{ok:1,lat:la,lng:ln}});
-route('POST','/me/city',c=>{const u=need(c),city=str(c.b.city||'',1,60,'المدينة').trim();if(!city)throw err(400,'اختر مدينتك');run('UPDATE users SET city=? WHERE id=?',city,u.id);autoOpenCity(u.id);return{ok:1,city,city_status:cityStatus({...u,city})}});
+route('POST','/me/city',c=>{const u=need(c),city=str(c.b.city||'',1,60,'المدينة').trim();if(!city)throw err(400,'اختر مدينتك');run('UPDATE users SET city=? WHERE id=?',city,u.id);cityRecheck(u.id,u.city);return{ok:1,city,city_status:cityStatus({...u,city})}});
 route('POST','/profile',c=>{const u=need(c),ph=String(c.b.phone||'').replace(/[\s-]/g,'');
 let phone=null;if(normPhoneInput(ph)){phone=checkPhone(ph)}
 const ad=str(c.b.address||'',0,200,'العنوان');
 let mu;if(c.b.map_url!==undefined){mu=String(c.b.map_url||'').trim();if(mu){let x;try{x=new URL(mu)}catch{throw err(400,'رابط الموقع غير صالح')}const okH=['google.com','www.google.com','maps.google.com','google.com.sa','www.google.com.sa','maps.app.goo.gl','goo.gl'].includes(x.hostname);if(x.protocol!=='https:'||!okH||mu.length>500)throw err(400,'ألصق رابط موقعك من خرائط قوقل (يبدأ بـ https://maps.app.goo.gl أو https://www.google.com/maps)')}}
 let sa;if(c.b.short_address!==undefined){sa=String(c.b.short_address||'').replace(/\s/g,'').toUpperCase();if(sa&&!/^[A-Z]{4}\d{4}$/.test(sa))throw err(400,'العنوان المختصر: 4 أحرف إنجليزية ثم 4 أرقام مثل ABCD1234')}
-run('UPDATE users SET name=?,city=COALESCE(?,city),phone=COALESCE(?,phone),address=COALESCE(?,address) WHERE id=?',str(c.b.name,2,60,'الاسم'),c.b.city===undefined?null:str(c.b.city,0,60,'المدينة'),phone,ad||null,u.id);if(sa!==undefined)run('UPDATE users SET short_address=? WHERE id=?',sa||null,u.id);if(mu!==undefined)run('UPDATE users SET map_url=? WHERE id=?',mu||null,u.id);if(c.b.city!==undefined)autoOpenCity(u.id);return{ok:1}});
+run('UPDATE users SET name=?,city=COALESCE(?,city),phone=COALESCE(?,phone),address=COALESCE(?,address) WHERE id=?',str(c.b.name,2,60,'الاسم'),c.b.city===undefined?null:str(c.b.city,0,60,'المدينة'),phone,ad||null,u.id);if(sa!==undefined)run('UPDATE users SET short_address=? WHERE id=?',sa||null,u.id);if(mu!==undefined)run('UPDATE users SET map_url=? WHERE id=?',mu||null,u.id);if(c.b.city!==undefined)cityRecheck(u.id,u.city);return{ok:1}});
 route('GET','/pledge',c=>{const u=need(c),s=SET();return{ready:!!(s.org_name&&s.org_cr&&s.dispute_clause),accepted:!!get('SELECT 1 x FROM pledges WHERE user_id=? AND version=?',u.id,PV),org:s.org_name||'',org_cr:s.org_cr||'',body:pledgeBody(s)}});
 route('POST','/pledge',c=>{const u=need(c),s=SET();if(!(s.org_name&&s.org_cr&&s.dispute_clause))throw err(400,'التعهد غير مفعّل بعد، تواصل مع الإدارة');if(!c.b.accept)throw err(400,'يجب تحديد الموافقة');
 if(get('SELECT 1 x FROM pledges WHERE user_id=? AND version=?',u.id,PV))return{ok:1};
@@ -49,7 +49,7 @@ const text=`تعهد والتزام بسداد عمولة المنصة\n\nالم
 tx(()=>{run('UPDATE users SET name=? WHERE id=?',name,u.id);run('INSERT INTO pledges(user_id,version,ip,ua,text) VALUES(?,?,?,?,?)',u.id,PV,`${c.ip}`,String(c.ua||'').slice(0,200),text)});return{ok:1}});
 route('POST','/me/account-type',c=>tx(()=>{const u=need(c),t=c.b.type;if(!['client','helper'].includes(t))throw err(400,'نوع غير صالح');
 if(t==='helper'){const ht=['establishment','company'].includes(c.b.helper_type)?c.b.helper_type:null;if(!ht)throw err(400,'التسجيل متاح للمؤسسات والشركات فقط');run('UPDATE users SET helper_type=? WHERE id=?',ht,u.id);if(c.b.skill_ids!==undefined){const sp=resolveSkills(c.b.skill_ids);if(!sp.skillIds.length)throw err(400,'اختر تخصصًا واحدًا على الأقل');run("UPDATE users SET account_type='helper' WHERE id=?",u.id);saveSpecialties(u.id,sp.skillIds,sp.catIds);return{ok:1,opened_city:autoOpenCity(u.id)}}const ids=cleanSections(c.b.category_ids);if(!ids.length)throw err(400,'اختر قسمًا واحدًا على الأقل لتقديم الخدمات');run("UPDATE users SET account_type='helper' WHERE id=?",u.id);saveSections(u.id,ids);return{ok:1,opened_city:autoOpenCity(u.id)}}
-run("UPDATE users SET account_type='client' WHERE id=?",u.id);run('DELETE FROM user_sections WHERE user_id=?',u.id);return{ok:1}}));
+run("UPDATE users SET account_type='client' WHERE id=?",u.id);run('DELETE FROM user_sections WHERE user_id=?',u.id);return{ok:1,closed_city:cityRecheck(u.id,u.city)}}));
 const ownImage=(u,id)=>{const a=own(u,id);if(!a)throw err(400,'أرفق صورة');if(!/^image\//.test(get('SELECT mime FROM attachments WHERE id=?',a).mime))throw err(400,'يجب أن تكون الشهادة صورة');return a};
 route('POST','/me/cr',c=>tx(()=>{const u=need(c);const h=get('SELECT account_type,helper_type FROM users WHERE id=?',u.id);if(!h||h.account_type!=='helper'||!['establishment','company'].includes(h.helper_type))throw err(403,'السجل التجاري متاح للمؤسسات والشركات فقط');const cn=String(c.b.cr_number||'').replace(/\s/g,'');if(!/^\d{10}$/.test(cn))throw err(400,'السجل التجاري يتكون من 10 أرقام');run('UPDATE users SET cr_number=?,cr_verified=0 WHERE id=?',cn,u.id);return{ok:1}}));
 route('GET','/me/export',c=>{const u=need(c);return{exported_at:new Date().toISOString(),profile:get('SELECT name,email,city,phone,address,bio,role,account_type,created_at,terms_version,terms_at FROM users WHERE id=?',u.id),
@@ -86,7 +86,7 @@ run('DELETE FROM helper_docs WHERE user_id=?',u.id);run('DELETE FROM portfolio W
 
 run("DELETE FROM attachments WHERE user_id=? AND id NOT IN (SELECT attachment_id FROM direct_messages WHERE attachment_id IS NOT NULL)",u.id);
 run("UPDATE users SET name='مستخدم محذوف',email='deleted-'||id||'@deleted.invalid',pass=?,city=NULL,phone=NULL,national_id=NULL,address=NULL,short_address=NULL,map_url=NULL,iban=NULL,bio=NULL,active=0,flagged=0,suspended_until=NULL,role='user' WHERE id=?",hash(crypto.randomBytes(24).toString('hex')),u.id);
-audit(u.id,'account_delete',`user:${u.id}`);return{ok:1}}));
+cityRecheck(u.id,u.city);audit(u.id,'account_delete',`user:${u.id}`);return{ok:1}}));
 route('POST','/forgot',async c=>{const email=String(c.b.email||'').trim().toLowerCase();const u=email?get('SELECT id,name,email FROM users WHERE email=? AND active=1',email):null;
 try{hitOr429('fgip|'+(c.ip||'x'),10)}catch{throw err(429,'محاولات كثيرة، حاول بعد قليل')}
 let allowed=false;if(u&&!otpLocked('reset',u.id)){try{hitOr429('fg|'+u.id,3);allowed=true}catch{}}

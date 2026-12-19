@@ -358,6 +358,17 @@ const autoOpenCity=uid=>{try{
   for(const a of all("SELECT id FROM users WHERE role='admin'"))try{notify(a.id,`فُتحت مدينة ${city} تلقائيًا بتسجيل أول مساعد فيها`,'#/manage/home')}catch{}
   return city;
 }catch(e){console.error('autoOpenCity',e.message);return null}};
+// إغلاق تلقائي: إذا خرج آخر مساعد نشط من مدينة (أطفأ زر المساعد، غيّر مدينته، حُذف أو عُطّل حسابه) تُغلق حتى يفعّل مساعد جديد فيها.
+// مدن الإطلاق (LAUNCH_CITIES) لا تُغلق تلقائيًا.
+const closeCityIfEmpty=raw=>{try{
+  if(!cityGate())return null;const oc=openCityOf(String(raw||'').trim());if(!oc||LAUNCH_CITIES.some(l=>cityMatch(oc,l)))return null;
+  if(all("SELECT city FROM users WHERE account_type='helper' AND active=1 AND flagged=0 AND city IS NOT NULL AND city<>''").some(r=>cityMatch(r.city,oc)))return null;
+  run("INSERT INTO settings(key,value) VALUES('opened_cities',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",JSON.stringify(openedCities().filter(c=>c!==oc)));
+  for(const a of all("SELECT id FROM users WHERE role='admin'"))try{notify(a.id,`أُغلقت مدينة ${oc} تلقائيًا: لم يعد فيها مساعد نشط`,'#/manage/home')}catch{}
+  return oc;
+}catch(e){console.error('closeCityIfEmpty',e.message);return null}};
+// بعد أي تغيير على حساب: تُغلق مدينته القديمة إن خلت، وتُفتح مدينته الحالية إن صار مساعدًا نشطًا فيها
+const cityRecheck=(uid,oldCity)=>{const c=closeCityIfEmpty(oldCity);autoOpenCity(uid);return c};
 const cityOpen=city=>{
   if(cityGate())return !!openCityOf(city);
   let list=[];try{list=JSON.parse(SET().opened_cities||'[]')}catch{}
@@ -373,7 +384,7 @@ if(cityGate())for(const r of all("SELECT id FROM users WHERE account_type='helpe
 
 // مسافة مباشرة بالكيلومتر بين نقطتين (Haversine)، تُقرَّب لأقرب 0.1
 const distKm=(a,b,c2,d)=>{if([a,b,c2,d].some(v=>v==null||!Number.isFinite(+v)))return null;const r=x=>x*Math.PI/180,dl=r(c2-a),dn=r(d-b),h=Math.sin(dl/2)**2+Math.cos(r(a))*Math.cos(r(c2))*Math.sin(dn/2)**2;return Math.round(12742*Math.asin(Math.sqrt(h))*10)/10};
-export {autoOpenCity, closedCities, notifySignup, ssePush, sseOpen, sseCount, fileAt, FILES_DIR, saveFile, readFile, migrateFiles, sweepFiles, distKm,pushCfg,pushKeyProblem,pushTest,verified,cityCoverage,cityOpen,CITY_OPEN_PCT,cityGate,cityKey,cityMatch,openCityOf,openedCities,cityStatus,macOf,DB_PATH, notifyEmail, RESTORE_PENDING, route, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, chatUnreadOf, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, PV, TERMS_VERSION, VERIFY_REQUIRED, cleanSections, hesc, issueVerify, own, pledgeBody, resolveSkills, saveSections, saveSpecialties, sendMail, sha, ACT, applyPenalty, blocked, cleanSearch, hx, likeEsc, matchSections, msgMailAt, notifyMessageMail, stripAl, toksOf, hitOr429, otpCode, otpLocked, otpFail, can, helperOf, clientOf, ensureCommission, commissionPctFor, COMMISSION_PCT, syncCashHold, safeLink, vacuumTo, backupTo, hashAsync, checkAsync};
+export {autoOpenCity, closeCityIfEmpty, cityRecheck, closedCities, notifySignup, ssePush, sseOpen, sseCount, fileAt, FILES_DIR, saveFile, readFile, migrateFiles, sweepFiles, distKm,pushCfg,pushKeyProblem,pushTest,verified,cityCoverage,cityOpen,CITY_OPEN_PCT,cityGate,cityKey,cityMatch,openCityOf,openedCities,cityStatus,macOf,DB_PATH, notifyEmail, RESTORE_PENDING, route, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, chatUnreadOf, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, PV, TERMS_VERSION, VERIFY_REQUIRED, cleanSections, hesc, issueVerify, own, pledgeBody, resolveSkills, saveSections, saveSpecialties, sendMail, sha, ACT, applyPenalty, blocked, cleanSearch, hx, likeEsc, matchSections, msgMailAt, notifyMessageMail, stripAl, toksOf, hitOr429, otpCode, otpLocked, otpFail, can, helperOf, clientOf, ensureCommission, commissionPctFor, COMMISSION_PCT, syncCashHold, safeLink, vacuumTo, backupTo, hashAsync, checkAsync};
 
 // تنظيف محاولات الدخول القديمة عند التشغيل (الجدول كان ينمو بلا حد)
 try{run('DELETE FROM login_attempts WHERE t<?',Date.now()-864e5)}catch{}
