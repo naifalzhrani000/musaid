@@ -302,6 +302,20 @@ route('POST','/admin/orders/(\\d+)/nudge',c=>{
   audit(a.id,'order_nudge',`${id}:${why}`);
   return{ok:1};
 });
+// حذف طلب نهائيًا (للمدير فقط): يُزال من حسابات الطرفين مع كل ما يتبعه
+route('DELETE','/admin/orders/(\\d+)',c=>{
+  const a=adm(c),id=+c.p[0];
+  const g=get('SELECT id,description FROM agreements WHERE id=?',id);
+  if(!g)throw err(404,'الطلب غير موجود');
+  const cm=get('SELECT id FROM agreement_commissions WHERE agreement_id=?',id);
+  if(cm&&all('SELECT commission_ids FROM platform_invoices').some(r=>{try{return JSON.parse(r.commission_ids||'[]').map(Number).includes(cm.id)}catch{return false}}))throw err(400,'لا يمكن حذف طلب دخلت عمولته في فاتورة منصة');
+  tx(()=>{
+    for(const t of ['ratings','agreement_cancellations','agreement_notes','agreement_commissions','tasks'])run(`DELETE FROM ${t} WHERE agreement_id=?`,id);
+    run('DELETE FROM agreements WHERE id=?',id);
+  });
+  audit(a.id,'order_delete',`${id}:${String(g.description).slice(0,80)}`);
+  return{ok:1};
+});
 // تصدير CSV للطلبات والمستخدمين (للمدير)
 const csvEsc=v=>{let t=v==null?'':String(v);if(/^[=+\-@\t\r]/.test(t))t="'"+t;return /[",\n\r]/.test(t)?`"${t.replace(/"/g,'""')}"`:t};
 route('GET','/admin/export',c=>{
