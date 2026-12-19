@@ -307,9 +307,10 @@ route('DELETE','/admin/orders/(\\d+)',c=>{
   const a=adm(c),id=+c.p[0];
   const g=get('SELECT id,description FROM agreements WHERE id=?',id);
   if(!g)throw err(404,'الطلب غير موجود');
-  const cm=get('SELECT id FROM agreement_commissions WHERE agreement_id=?',id);
-  if(cm&&all('SELECT commission_ids FROM platform_invoices').some(r=>{try{return JSON.parse(r.commission_ids||'[]').map(Number).includes(cm.id)}catch{return false}}))throw err(400,'لا يمكن حذف طلب دخلت عمولته في فاتورة منصة');
+  const cm=get('SELECT id,amount FROM agreement_commissions WHERE agreement_id=?',id);
   tx(()=>{
+    // إن دخلت عمولته في فاتورة منصة: تُزال منها ويُنقص مبلغها، وتُحذف الفاتورة إن فرغت
+    if(cm)for(const f of all('SELECT id,amount,commission_ids FROM platform_invoices')){let ids;try{ids=JSON.parse(f.commission_ids||'[]').map(Number)}catch{continue}if(!ids.includes(cm.id))continue;const rest=ids.filter(x=>x!==cm.id);if(!rest.length)run('DELETE FROM platform_invoices WHERE id=?',f.id);else run('UPDATE platform_invoices SET commission_ids=?,amount=? WHERE id=?',JSON.stringify(rest),Math.max(0,Math.round((f.amount-cm.amount)*100)/100),f.id)}
     for(const t of ['ratings','agreement_cancellations','agreement_notes','agreement_commissions','tasks'])run(`DELETE FROM ${t} WHERE agreement_id=?`,id);
     run('DELETE FROM agreements WHERE id=?',id);
   });

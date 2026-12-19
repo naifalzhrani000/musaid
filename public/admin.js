@@ -367,7 +367,7 @@ const drawOrders=async()=>{
   $('#ordExp').onclick=()=>window.open('/api/admin/export?type=orders','_blank');
   body().querySelectorAll('[data-op]').forEach(b=>b.onclick=()=>{ordPage=Math.max(0,ordPage+Number(b.dataset.op));drawOrders()});
   body().querySelectorAll('[data-nudge]').forEach(b=>b.onclick=async()=>{const why=await askBox({title:'تذكير الطرفين',text:'يصل التذكير لطالب المساعدة والمساعد، دون تغيير الطلب أو المال.',field:true,label:'نص التذكير',ok:'إرسال التذكير'});if(!why)return;try{await api(`/admin/orders/${b.dataset.nudge}/nudge`,'POST',{reason:why});toast('أُرسل التذكير للطرفين')}catch(x){toast(x.message,1)}});
-  body().querySelectorAll('[data-odel]').forEach(b=>b.onclick=async()=>{const n=b.dataset.odel;if(!await askBox({title:'حذف الطلب رقم '+n,text:'سيُحذف الطلب نهائيًا من حسابات الطرفين مع تقييماته وملاحظاته وعمولته، ولا يمكن التراجع.',danger:true,ok:'حذف نهائي'}))return;try{await api('/admin/orders/'+n,'DELETE');toast('حُذف الطلب');drawOrders()}catch(x){toast(x.message,1)}});
+  body().querySelectorAll('[data-odel]').forEach(b=>b.onclick=async()=>{const n=b.dataset.odel;if(!await askBox({title:'حذف الطلب رقم '+n,text:'سيُحذف الطلب نهائيًا من حسابات الطرفين مع تقييماته وملاحظاته وعمولته (وتُزال عمولته من فاتورة المنصة إن وُجدت)، ولا يمكن التراجع.',danger:true,ok:'حذف نهائي'}))return;try{await api('/admin/orders/'+n,'DELETE');toast('حُذف الطلب');drawOrders()}catch(x){toast(x.message,1)}});
 };
 const drawAds=async()=>{
   const list=await api('/admin/broadcasts');const AUD={all:'الجميع',helpers:'المساعدون فقط',clients:'طالبو المساعدة فقط'};
