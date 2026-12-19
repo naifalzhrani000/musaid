@@ -1509,9 +1509,9 @@ test('جدول تيك توك: مواعيد السعودية الثلاثة، و�
 const {nextSlots,parseKsa}=await import('./src/tiktok-slots.js');const {dirname}=await import('node:path');
 const base=Date.UTC(2026,11,19,6,30);// 9:30 صباحًا بتوقيت السعودية
 const s=nextSlots(4,[],base).map(x=>new Date(x+3*3600e3).toISOString().slice(0,16));
-assert.deepEqual(s,['2026-12-19T13:00','2026-12-19T20:00','2026-12-20T09:00','2026-12-20T13:00'],'المواعيد 9 و13 و20 بتوقيت السعودية');
-assert.deepEqual(nextSlots(1,[Date.UTC(2026,11,19,10)],base).map(x=>new Date(x+3*3600e3).toISOString().slice(0,16)),['2026-12-19T20:00'],'يتخطى الموعد المحجوز');
-assert.equal(parseKsa('2026-12-19T09:00'),Date.UTC(2026,11,19,6));assert.equal(parseKsa('غير صالح'),null);
+assert.deepEqual(s,['2026-12-19T15:00','2026-12-19T18:00','2026-12-19T22:00','2026-12-20T15:00'],'المواعيد 15 و18 و22 بتوقيت السعودية');
+assert.deepEqual(nextSlots(1,[Date.UTC(2026,11,19,12)],base).map(x=>new Date(x+3*3600e3).toISOString().slice(0,16)),['2026-12-19T18:00'],'يتخطى الموعد المحجوز');
+assert.equal(parseKsa('2026-12-19T15:00'),Date.UTC(2026,11,19,12));assert.equal(parseKsa('غير صالح'),null);
 assert.equal((await cl()('/admin/tiktok/queue')).s,401);
 const u=cl();await u('/register','POST',{name:'غير مشرف جدول',email:'ttq0@t.sa',password:'12345678',terms:1,age:1,phone:ph()});assert.equal((await u('/admin/tiktok/queue')).s,403,'غير المشرف مرفوض');
 const adm=cl();await adm('/login','POST',{email:'admin@t.sa',password:'12345678'});
