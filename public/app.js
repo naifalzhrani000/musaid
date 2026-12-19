@@ -118,7 +118,7 @@ for(const c of [...app.children]){if(!targets.some(t=>c===t||c.contains(t)))c.st
 const TAB={data:'البيانات الشخصية',specs:'قسم خدماتك',};
 if(isH&&TAB[k]){app.insertAdjacentHTML('afterbegin',`<div class=dt-tabs role=navigation aria-label="بيانات الحساب">${Object.keys(TAB).map(x=>`<a href="#/profile/${x}"${x===k?' class=on aria-current=page':''}>${TAB[x]}</a>`).join('')}</div>`);const h=document.querySelector('#skf-wrap>.sec-h');if(k==='specs'&&h)h.style.display='none'}
 else if(k==='data'){}
-else if(k==='specs'&&!isH)app.insertAdjacentHTML('afterbegin','<h2 style="margin:6px 0 10px;color:#0d0a2c">التسجيل كمقدّم خدمة</h2>')
+else if(k==='specs'&&!isH){app.insertAdjacentHTML('afterbegin','<h2 style="margin:6px 0 10px;color:#0d0a2c">التسجيل كمقدّم خدمة</h2>');let seen=0;try{seen=sessionStorage.earnShown}catch{}if(!seen)earnPopup()}
 else app.insertAdjacentHTML('afterbegin',`<h2 style="margin:6px 0 10px;color:#0d0a2c">${titles[k]||''}</h2>`)}
 
 const SETTINGS_ITEMS=[['الإشعارات والتواصل','notify'],['الأمان','password'],['حذف الحساب','danger']];
@@ -459,19 +459,19 @@ if(me.user&&me.city_status&&me.city_status!=='open'&&!/^#\/(profile|notifs|verif
 for(const[re,f]of routes){const m=re.exec(h);if(m){try{await f(m[1],m[2]);fillCities(app);addBack(h)}catch(e){app.innerHTML=`<div class=empty>${esc(e.message)}</div>`}return}}
 if(h==='#list'||h==='#/'||h==='#')return home();home()}
 // نافذة ترحيب عند تفعيل خيار المساعد: مصدر دخل إضافي، ثم يكمل التسجيل بتخصصاته كما هي
-const earnPopup=(go,cancel)=>{const o=document.createElement('div');o.className='ov earn-ov';o.innerHTML=`<div class="mo earn" role=dialog aria-modal=true aria-labelledby=earnT>
-<div class=earn-ic aria-hidden=true>💼</div>
-<h3 id=earnT>دخلٌ إضافي ينتظرك</h3>
-<p class=earn-lead>سواءٌ كنتَ فنيًّا أو صاحبَ متجر، أو أيًّا كان عملك، تستطيع أن تكسب رزقك مع مُصلح.</p>
+const earnPopup=(go,cancel)=>{try{sessionStorage.earnShown='1'}catch{}const o=document.createElement('div');o.className='ov earn-ov';o.innerHTML=`<div class="mo earn" role=dialog aria-modal=true aria-labelledby=earnT>
+<div class=earn-ic aria-hidden=true>💰</div>
+<h3 id=earnT>رزقك يبدأ من هنا! 🎉</h3>
+<p class=earn-lead>عندك متجر؟ ممتاز 👌<br>ما عندك متجر؟ ولا يهمك!<br>مع مُصلح تكسب <b>دخلًا إضافيًا</b> من جوالك، باستقبال الطلبات وإنجازها.</p>
 <ol class=earn-steps>
-<li><b>١</b><span>يصلك طلبٌ من عميلٍ قريبٍ منك</span></li>
-<li><b>٢</b><span>تُرسل إليه السبّاك أو الكهربائي المناسب، تمامًا كما يفعل المقاول</span></li>
-<li><b>٣</b><span>تُنجَز المهمة، ويصلك دخلك</span></li>
+<li><b>📲</b><span>يوصلك طلب من عميل قريب منك</span></li>
+<li><b>🔧</b><span>تنجزه بنفسك، أو ترسل له فنيًّا تثق فيه</span></li>
+<li><b>💸</b><span>تخلص المهمة… والدخل في جيبك!</span></li>
 </ol>
-<p class=earn-note>كل ما عليك: تستقبل الطلب وتُوصل الفني إلى العميل.</p>
-<button class="btn earn-go">ابدأ كمساعد</button><button class="btn ghost earn-no" type=button>ليس الآن</button></div>`;
+<p class=earn-note>كل طلب فرصة جديدة، وكل عميل راضٍ يجيب لك غيره 😉</p>
+<button class="btn earn-go">يلّا نبدأ 🚀</button><button class="btn earn-no" type=button>لاحقًا</button></div>`;
 const close=()=>{o.remove();document.removeEventListener('keydown',esc_)};const esc_=ev=>{if(ev.key==='Escape'){close();cancel&&cancel()}};
-o.querySelector('.earn-go').onclick=()=>{close();go()};o.querySelector('.earn-no').onclick=()=>{close();cancel&&cancel()};
+o.querySelector('.earn-go').onclick=()=>{close();go&&go()};o.querySelector('.earn-no').onclick=()=>{close();cancel&&cancel()};
 o.onclick=ev=>{if(ev.target===o){close();cancel&&cancel()}};document.addEventListener('keydown',esc_);document.body.append(o);o.querySelector('.earn-go').focus()};
 const modal=(t,x)=>{const o=document.createElement('div');o.className='ov';o.innerHTML=`<div class=mo><h3 style="margin:0">${esc(t)}</h3><div class=pre>${esc(x)}</div><button class=btn>إغلاق</button></div>`;o.querySelector('button').onclick=()=>o.remove();document.body.append(o)};
 
