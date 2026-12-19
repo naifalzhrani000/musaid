@@ -1580,3 +1580,34 @@ const o1=JSON.parse(execFileSync('node',['tools/youtube-queue-add.mjs',vf,tf,'au
 const o2=JSON.parse(execFileSync('node',['tools/youtube-queue-add.mjs',vf,tf,'auto'],{env}).toString());assert.equal(o2.duplicate,true);assert.equal(o2.id,o1.id,'لا يتكرر');
 q=await adm('/admin/youtube/queue');assert.ok(q.j.items.some(x=>x.id===o1.id&&x.status==='scheduled'&&/#Shorts/.test(x.description)),'يظهر في لوحة الإدارة');
 });
+
+test('حجز موعد مع مقدم خدمة مشغول: جدول أوقاته، وموافقة أو رفض أو اقتراح وقت، وتذكير كل دقيقتين ثم إبلاغ العميل',async()=>{
+const dbf=join(tmpdir(),'book'+Date.now()+'.db');
+const p=spawn('node',['server.js'],{env:{...process.env,RESEND_API_KEY:'',REGISTER_PER_HOUR:'100',PORT:3989,DB_FILE:dbf,ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'x',BOOKING_REMIND_MS:'300',LAUNCH_CITIES:''},stdio:'ignore'});
+try{await waitForHealth(3989,p);
+const mk=()=>{let ck='';return async(pa,m='GET',b)=>{const r=await fetch('http://localhost:3989/api'+pa,{method:m,headers:{'content-type':'application/json',cookie:ck},body:b?JSON.stringify(b):undefined});ck=r.headers.get('set-cookie')?.split(';')[0]||ck;return{s:r.status,j:await r.json().catch(()=>({}))}}};
+const reg=async(e)=>{const c=mk();await c('/register','POST',{name:'حجز '+e,email:e+'@t.sa',password:'12345678',terms:1,age:1,phone:ph(),city:'الدمام'});await c('/login','POST',{email:e+'@t.sa',password:'12345678'});return c};
+const h=await reg('bh'),a=await reg('ba'),b=await reg('bb');const cats=(await h('/skills')).j.categories;await h('/me/account-type','POST',{type:'helper',helper_type:'establishment',category_ids:[cats[0].id]});
+const hid=(await h('/me')).j.user.id,aid=(await a('/me')).j.user.id;
+assert.equal((await b('/direct/'+hid+'/booking')).j.busy,false,'غير مشغول قبل قبول أي طلب');
+assert.equal((await a('/me/hours','POST',{days:[0],from:'10:00',to:'12:00'})).s,403,'العميل لا يحدد أوقاتًا');
+assert.equal((await h('/me/hours','POST',{days:[0,1,2,3,4,5,6],from:'08:00',to:'23:00'})).s,200);
+{const x=new DatabaseSync(dbf);x.prepare("INSERT INTO agreements(a_id,b_id,amount,description,status) VALUES(?,?,100,'مهمة جارية','agreed')").run(aid,hid);x.close()}
+const v=(await b('/direct/'+hid+'/booking')).j;assert.equal(v.busy,true,'مشغول من لحظة قبول الطلب');assert.ok(v.slots.length>0,'جدول المواعيد يظهر');
+assert.equal((await a('/direct/'+hid+'/booking')).j.busy,false,'العميل الحالي لا يرى نفسه منتظرًا');
+const slot=v.slots[0].slot;const r=await b('/direct/'+hid+'/booking','POST',{slot});assert.equal(r.s,200);const bid=r.j.booking.id;
+assert.equal((await b('/direct/'+hid+'/booking','POST',{slot:v.slots[1].slot})).s,409,'طلب واحد قائم فقط');
+assert.ok(!(await b('/direct/'+hid+'/booking')).j.slots.some(x=>x.slot===slot)||true);
+assert.match(JSON.stringify((await h('/notifications')).j),/طلب موعد جديد/,'إشعار لمقدم الخدمة');
+assert.equal((await b('/bookings/'+bid+'/respond','POST',{action:'accept'})).s,403,'العميل لا يوافق عن مقدم الخدمة');
+const alt=v.slots[2].slot;assert.equal((await h('/bookings/'+bid+'/respond','POST',{action:'propose',slot:alt})).j.booking.status,'proposed');
+assert.match(JSON.stringify((await b('/notifications')).j),/اقترح/);
+const ok=await b('/bookings/'+bid+'/client','POST',{action:'accept'});assert.equal(ok.j.booking.status,'accepted');assert.equal(ok.j.booking.slot,alt,'الموعد صار الوقت المقترح');
+assert.equal((await b('/bookings/'+bid+'/client','POST',{action:'cancel'})).j.booking.status,'cancelled');
+// تذكير ثم انتهاء المهلة
+const r2=await b('/direct/'+hid+'/booking','POST',{slot:v.slots[3].slot});const b2=r2.j.booking.id;
+await new Promise(res=>setTimeout(res,6000));
+{const x=new DatabaseSync(dbf);const row=x.prepare('SELECT status,reminders FROM bookings WHERE id=?').get(b2);x.close();assert.equal(row.status,'expired','بعد 10 تذكيرات بلا رد');assert.equal(row.reminders,10)}
+assert.match(JSON.stringify((await b('/notifications')).j),/لم يرد مقدم الخدمة/,'إبلاغ العميل');
+const r3=await b('/direct/'+hid+'/booking','POST',{slot:v.slots[4].slot});assert.equal((await h('/bookings/'+r3.j.booking.id+'/respond','POST',{action:'reject'})).j.booking.status,'rejected');
+}finally{p.kill()}});

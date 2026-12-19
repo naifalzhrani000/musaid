@@ -20,6 +20,7 @@ import {pipeline} from 'node:stream';
 // اسم الكوكي مثبّت في بداية الاسم: لا يطابق مثل xsid أو mysid
 const sidOf=req=>/(?:^|;\s*)sid=(\w+)/.exec(req.headers.cookie||'')?.[1];
 import './src/routes/messages.js';
+import './src/routes/booking.js';
 import './src/routes/shared.js';
 import './src/routes/account.js';
 import './src/routes/oauth.js';
@@ -49,7 +50,7 @@ const diskFree=dir=>{try{const s=fs.statfsSync(dir);return{free:s.bavail*s.bsize
 // المرفقات لا تتغير بعد كتابتها، فننسخ الجديد منها فقط إلى backups/files. لا نحذف منه شيئًا، لأن النسخ القديمة للقاعدة قد تشير إليها
 const mirrorFiles=()=>{const dst=path.join(BACKUP_DIR,'files');fs.mkdirSync(dst,{recursive:true,mode:0o700});let n=0;for(const x of fs.readdirSync(FILES_DIR)){if(!/^\d+$/.test(x))continue;const t=path.join(dst,x);if(fs.existsSync(t))continue;try{fs.copyFileSync(path.join(FILES_DIR,x),t+'.tmp');fs.renameSync(t+'.tmp',t);n++}catch(e){console.error('backup: تعذر نسخ المرفق',x,e.message)}}if(n)console.log('backup: نُسخ',n,'مرفقًا جديدًا');return n};
 // أي تعديل ناجح على محادثة أو اتفاق يُعلم الطرفين عبر SSE. نحدد الطرفين قبل التنفيذ، لأن الحذف يزيل الصف
-const chatPair=(method,p,u)=>{if(method==='GET'||!u)return null;let m;try{if((m=/^\/api\/direct\/message\/(\d+)$/.exec(p))){const r=get('SELECT from_id,to_id FROM direct_messages WHERE id=?',+m[1]);return r?[r.from_id,r.to_id]:null}if((m=/^\/api\/direct\/(\d+)(\/|$)/.exec(p)))return [u.id,+m[1]];if((m=/^\/api\/agreements\/(\d+)\//.exec(p))){const r=get('SELECT a_id,b_id FROM agreements WHERE id=?',+m[1]);return r?[r.a_id,r.b_id]:null}}catch{}return null};
+const chatPair=(method,p,u)=>{if(method==='GET'||!u)return null;let m;try{if((m=/^\/api\/direct\/message\/(\d+)$/.exec(p))){const r=get('SELECT from_id,to_id FROM direct_messages WHERE id=?',+m[1]);return r?[r.from_id,r.to_id]:null}if((m=/^\/api\/direct\/(\d+)(\/|$)/.exec(p)))return [u.id,+m[1]];if((m=/^\/api\/bookings\/(\d+)\//.exec(p))){const r=get('SELECT client_id,helper_id FROM bookings WHERE id=?',+m[1]);return r?[r.client_id,r.helper_id]:null}if((m=/^\/api\/agreements\/(\d+)\//.exec(p))){const r=get('SELECT a_id,b_id FROM agreements WHERE id=?',+m[1]);return r?[r.a_id,r.b_id]:null}}catch{}return null};
 const runBackup=async()=>{fs.mkdirSync(BACKUP_DIR,{recursive:true,mode:0o700});const dbFile=path.resolve(process.env.DB_FILE||'data.db');let need=0;for(const x of [dbFile,dbFile+'-wal'])try{need+=fs.statSync(x).size}catch{}const d=diskFree(BACKUP_DIR);if(d){if(d.free<need*1.5+200*1048576)throw new Error(`المساحة الحرة غير كافية (${Math.round(d.free/1048576)}MB متاحة، والقاعدة ${Math.round(need/1048576)}MB). تم تخطي النسخة؛ وسّع القرص أو قلّل BACKUP_KEEP`);if(d.total&&d.free/d.total<0.15)console.warn(`disk: المساحة الحرة أقل من 15% (${Math.round(d.free/1048576)}MB)`)}const f=path.join(BACKUP_DIR,`backup-${new Date().toISOString().replace(/[:.]/g,'-')}.db`);await backupTo(f);mirrorFiles();
   const old=fs.readdirSync(BACKUP_DIR).filter(x=>/^backup-.*\.db$/.test(x)).sort().reverse().slice(BACKUP_KEEP);for(const x of old)fs.unlinkSync(path.join(BACKUP_DIR,x));return f};
 const pruneFailed=()=>{db.exec("DELETE FROM failed_searches WHERE at<datetime('now','-30 days')");db.exec('DELETE FROM failed_searches WHERE id NOT IN (SELECT id FROM failed_searches ORDER BY id DESC LIMIT 5000)')};

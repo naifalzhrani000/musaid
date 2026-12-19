@@ -1878,3 +1878,24 @@ html:has(.mg-shell.mg-dark),body:has(.mg-shell.mg-dark){background:#0f0c17!impor
 @keyframes earnBob{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-6px) rotate(-6deg)}}
 .earn .earn-go{font-size:17px}
 @media (prefers-reduced-motion:reduce){.earn,.earn-ic{animation:none}}
+
+/* حجز موعد مع مقدم خدمة مشغول */
+.bk-host:empty{display:none}
+.bk-host{padding:8px 10px 0}
+.bk{background:#f7f5ff;border:1px solid #e3dcff;border-radius:14px;padding:12px 14px;display:grid;gap:6px;font-size:14px;line-height:1.6}
+.bk b{font-size:15px;color:#2b2150}.bk p{margin:0;color:#3b3650}
+.bk-busy{background:#fff8ec;border-color:#f3dcae}
+.bk-ask{background:#eef8f1;border-color:#bfe3cb}
+.bk-ok{background:#eef8f1;border-color:#bfe3cb}
+.bk-acts{display:flex;gap:8px;flex-wrap:wrap}.bk-acts .btn{flex:1;min-width:90px;padding:9px 10px}
+.bk .bk-no{color:#b42318}
+.bk-note{font-size:13px;color:#8a5a00}
+.bk-days{display:grid;gap:8px;max-height:210px;overflow:auto}
+.bk-day>span{display:block;font-weight:700;font-size:13px;color:#625a76;margin-bottom:4px}
+.bk-times{display:flex;flex-wrap:wrap;gap:6px}
+.bk-t{border:1px solid #d9d1f5;background:#fff;color:#5331b6;border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
+.bk-t:hover,.bk-t:focus-visible{background:#5331b6;color:#fff}
+.bk-free{display:grid;gap:8px}.bk-free input{width:100%}
+.hrs-days{display:flex;flex-wrap:wrap;gap:8px;border:0;padding:0;margin:0 0 12px}.hrs-days legend{font-weight:700;margin-bottom:6px}
+.hrs-d{display:flex;align-items:center;gap:6px;border:1px solid #e3dcff;border-radius:999px;padding:6px 12px;cursor:pointer}
+.hrs-t{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
