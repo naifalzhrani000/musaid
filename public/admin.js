@@ -254,7 +254,7 @@ const monHtml=(m)=>{
   const bk=S.last_backup?new Date(S.last_backup.at).toLocaleString('en-GB'):'لا توجد نسخة بعد';
   const pm=F.per_minute||[],mx=Math.max(1,...pm.map(x=>x.req));
   const bars=pm.map((x,i)=>{const h=Math.round(x.req/mx*56),e=x.err?Math.max(2,Math.round(x.err/mx*56)):0;return `<g><rect x="${i*10+2}" y="${60-h}" width="7" height="${h}" rx="2" fill="#7a5ae0" opacity=".85"/>${e?`<rect x="${i*10+2}" y="${60-e}" width="7" height="${e}" rx="2" fill="#d64545"/>`:''}</g>`}).join('');
-  const chart=`<svg viewBox="0 0 302 64" role="img" aria-label="الطلبات في آخر 30 دقيقة" style="width:100%;height:auto;display:block">${bars}</svg>`;
+  const chart=`<svg viewBox="0 0 302 64" role="img" aria-label="طلبات الخادم في آخر 30 دقيقة" style="width:100%;height:auto;display:block">${bars}</svg>`;
   const rt=(rows,col)=>rows&&rows.length?`<div class=mon-rt>${rows.map(r=>`<div class=mon-rr><code dir=ltr>${esc(r.route)}</code><b>${col==='e'?f(r.errors)+' خطأ':f(r.avg_ms)+' م.ث'}</b></div>`).join('')}</div>`:'<div class=empty>لا بيانات كافية بعد</div>';
   const ico={user:'👤',report:'🚩',dispute:'⚖️',order:'📦',broadcast:'📣'};
   const evs=(m.events||[]).length?m.events.map(e=>`<a class=mon-ev href="#/manage/${e.link}"><span>${esc(e.text)}</span><small>${relTime(e.at)}</small></a>`).join(''):'<div class=empty>لا توجد أحداث بعد</div>';
@@ -264,14 +264,14 @@ const monHtml=(m)=>{
     <section class=panel><div class=sec-h><h3>التنبيهات (${al.length})</h3></div>${alRows}</section>
     <section class=panel><div class=sec-h><h3>أداء الموقع</h3><small>منذ آخر تشغيل للخادم</small></div>
       <div class=mon-ks>
-        ${kp('الطلبات',f(F.requests),'', 'أخطاء العميل: <span dir=ltr>'+Number(F.errors_4xx||0)+'</span>')}
+        ${kp('طلبات الخادم (تقنية)',f(F.requests),'', 'أخطاء العميل: <span dir=ltr>'+Number(F.errors_4xx||0)+'</span>')}
         ${kp('متوسط الاستجابة',f(F.avg_ms)+' م.ث',F.avg_ms>800?'warn':'')}
         ${kp('أبطأ 5% من الطلبات',f(F.p95_ms)+' م.ث',F.p95_ms>1500?'warn':'')}
         ${kp('نسبة أخطاء الخادم',f(F.error_rate)+'%',F.error_rate>=5?'crit':F.error_rate>0?'warn':'',f(F.errors_5xx)+' خطأ')}
         ${(()=>{const M=F.memory||{},gb=b=>(b/1073741824).toFixed(1);return kp('ذاكرة الخادم',f(M.sys_pct)+'%',M.sys_pct>=90?'warn':'','الموقع '+((M.rss||0)/1048576).toFixed(0)+' م.ب من '+gb(M.sys_total||0)+' ق.ب')})()}
         ${kp('تأخر المعالجة',f(F.loop_lag_p99_ms)+' م.ث',F.loop_lag_p99_ms>200?'warn':'')}
       </div>
-      <div class=mon-ch><small>الطلبات في آخر 30 دقيقة <span class=mon-lg>الأحمر = أخطاء خادم</span></small>${chart}</div>
+      <div class=mon-ch><small>طلبات الخادم في آخر 30 دقيقة <span class=mon-lg>الأحمر = أخطاء خادم</span></small>${chart}</div>
     </section>
     <section class=panel><div class=sec-h><h3>أبطأ المسارات</h3></div>${rt(F.slow_routes)}<div class=sec-h style="margin-top:14px"><h3>مسارات فيها أخطاء</h3></div>${rt(F.error_routes,'e')}</section>
     <section class=panel><div class=sec-h><h3>النشاط خلال 24 ساعة</h3></div>

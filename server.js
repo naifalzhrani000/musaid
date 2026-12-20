@@ -29,6 +29,7 @@ import './src/routes/accounting.js';
 import './src/routes/discounts.js';
 import './src/routes/admin.js';
 import './src/routes/visits.js';
+import './src/health-alert.js';
 import './src/routes/ai.js';
 import './src/routes/tiktok.js';
 import './src/routes/youtube.js';
