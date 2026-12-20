@@ -3,6 +3,7 @@
 // يقرأ الملف بالأجزاء (صفحات 4KB مخزّنة مؤقتًا) بدل تحميله كاملًا في الذاكرة.
 import fs from 'node:fs';
 import net from 'node:net';
+import {cityAr} from './city-ar.js';
 
 const PAGE=4096,MAX_PAGES=3000;
 let DB;// undefined: لم نحاول بعد، null: غير متوفرة
@@ -72,8 +73,6 @@ const ipBits=ip=>{
 
 const nameOf=o=>o?.names?.ar||o?.names?.en||null;
 let regionAr;try{regionAr=new Intl.DisplayNames(['ar'],{type:'region'})}catch{}
-const CITY_AR={riyadh:'الرياض',jeddah:'جدة',mecca:'مكة المكرمة',makkah:'مكة المكرمة',medina:'المدينة المنورة',dammam:'الدمام',khobar:'الخبر','al khobar':'الخبر',dhahran:'الظهران',qatif:'القطيف','al qatif':'القطيف',jubail:'الجبيل','al jubail':'الجبيل',hofuf:'الأحساء','al hofuf':'الأحساء','al-hofuf':'الأحساء','al mubarraz':'الأحساء',taif:'الطائف',tabuk:'تبوك',buraidah:'بريدة',buraydah:'بريدة',unaizah:'عنيزة',hail:'حائل',abha:'أبها','khamis mushait':'خميس مشيط',najran:'نجران',jazan:'جازان',jizan:'جازان',yanbu:'ينبع','al kharj':'الخرج','hafar al-batin':'حفر الباطن','hafr al batin':'حفر الباطن',arar:'عرعر',sakakah:'سكاكا','ras tanura':'رأس تنورة',saihat:'سيهات',abqaiq:'بقيق',dubai:'دبي','abu dhabi':'أبوظبي',kuwait:'الكويت','kuwait city':'الكويت',manama:'المنامة',doha:'الدوحة',muscat:'مسقط',cairo:'القاهرة',amman:'عمّان'};
-const cityAr=n=>{if(!n)return null;const k=n.replace(/\s*\(.*\)\s*$/,'').trim();return CITY_AR[k.toLowerCase()]||k};
 // يرجع {country:'SA', country_name:'السعودية', city:'الدمام'} أو null
 export const lookupGeo=ip=>{
   const g=open();if(!g)return null;

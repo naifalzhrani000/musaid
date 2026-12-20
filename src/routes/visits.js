@@ -2,6 +2,7 @@
 // لا يُحفظ عنوان IP: المعرّف بصمة HMAC لا يمكن عكسها، تتغير كل يوم.
 import {route, db, get, all, run, hitOr429, macOf} from '../core.js';
 import {lookupGeo} from '../geo.js';
+import {cityAr} from '../city-ar.js';
 db.exec(`CREATE TABLE IF NOT EXISTS site_visits(day TEXT NOT NULL,vid TEXT NOT NULL,country TEXT,country_name TEXT,city TEXT,at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(day,vid));
 CREATE INDEX IF NOT EXISTS idx_site_visits_day ON site_visits(day);`);
 const BOT=/bot|crawl|spider|slurp|preview|headless|lighthouse|facebookexternalhit|whatsapp|telegram/i;
@@ -25,6 +26,9 @@ export const visitorsSummary=days=>{
   const from=ksaDay(days-1);
   const total=get('SELECT COUNT(*) n FROM site_visits WHERE day>=?',from).n;
   const countries=all(`SELECT COALESCE(country_name,'غير معروف') name,COUNT(*) n FROM site_visits WHERE day>=? GROUP BY name ORDER BY n DESC LIMIT 15`,from);
-  const cities=all(`SELECT COALESCE(city,'غير معروفة') name,COALESCE(country_name,'') country,COUNT(*) n FROM site_visits WHERE day>=? GROUP BY name,country ORDER BY n DESC LIMIT 20`,from);
+  let cities=all(`SELECT COALESCE(city,'غير معروفة') name,COALESCE(country_name,'') country,COUNT(*) n FROM site_visits WHERE day>=? GROUP BY name,country ORDER BY n DESC LIMIT 60`,from);
+  // يترجم الأسماء القديمة المحفوظة بالإنجليزي ويدمج المكرر بعد الترجمة
+  const merged=new Map();for(const r of cities){const name=cityAr(r.name)||r.name,key=name+'|'+r.country,p=merged.get(key);if(p)p.n+=r.n;else merged.set(key,{...r,name})}
+  cities=[...merged.values()].sort((x,y)=>y.n-x.n).slice(0,20);
   return{total,countries,cities};
 };
