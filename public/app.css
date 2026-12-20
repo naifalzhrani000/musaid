@@ -1899,3 +1899,6 @@ html:has(.mg-shell.mg-dark),body:has(.mg-shell.mg-dark){background:#0f0c17!impor
 .hrs-days{display:flex;flex-wrap:wrap;gap:8px;border:0;padding:0;margin:0 0 12px}.hrs-days legend{font-weight:700;margin-bottom:6px}
 .hrs-d{display:flex;align-items:center;gap:6px;border:1px solid #e3dcff;border-radius:999px;padding:6px 12px;cursor:pointer}
 .hrs-t{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+
+/* ختم توثيق التجارة الإلكترونية (المركز السعودي للأعمال): يظهر أسفل القائمة الجانبية فقط */
+#sbcSeal{display:none}#menu #sbcSeal{display:flex;justify-content:center;padding:10px 0 6px}
