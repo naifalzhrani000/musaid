@@ -2,6 +2,7 @@ document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest
 const $=s=>document.querySelector(s),app=$('#app');let me={user:null};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const api=async(p,m='GET',b)=>{const r=await fetch('/api'+p,{method:m,headers:{'content-type':'application/json'},body:b?JSON.stringify(b):undefined});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'حدث خطأ');return j};
+/* عدّ زيارة واحدة يوميًا لكل جهاز (لإحصاء زوار اليوم في الإدارة) */try{const k='mv-day',d=new Date(Date.now()+108e5).toISOString().slice(0,10);if(localStorage.getItem(k)!==d){localStorage.setItem(k,d);setTimeout(()=>fetch('/api/visit',{method:'POST',headers:{'content-type':'application/json'},body:'{}'}).catch(()=>{}),1500)}}catch{}
 const toast=(m,e)=>{const t=document.createElement('div');t.className='toast'+(e?' err':'');t.textContent=m;document.body.append(t);setTimeout(()=>t.remove(),3500)};
 const sub=f=>async e=>{e.preventDefault();const b=Object.fromEntries(new FormData(e.target));e.target.querySelectorAll('[type=checkbox]').forEach(c=>b[c.name]=c.checked);try{await f(b,e.target)}catch(x){toast(x.message,1)}};
 const ST={draft:'مسودة',published:'منشور',negotiating:'جارٍ الاتفاق',helper_chosen:'تم اختيار مساعد',in_progress:'قيد التنفيذ',completed:'مكتمل',cancelled:'ملغي',disputed:'متنازع عليه'};

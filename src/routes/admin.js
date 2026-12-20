@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import {route, cityRecheck, syncCashHold, matchSections, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, hitOr429, DB_PATH, RESTORE_PENDING, can, helperOf, ensureCommission, cityCoverage, cityOpen, safeLink, vacuumTo, sendMail, hx} from '../core.js';
 import {ASSIST_CITIES} from '../../data.js';
+import {visitorsSummary} from './visits.js';
 import {snapshot as perfSnapshot} from '../metrics.js';
 route('GET','/admin/reports',c=>{can(c,'support');const Q={user:'SELECT name t FROM users WHERE id=?'};
 return all("SELECT rp.*,u.name reporter FROM reports rp JOIN users u ON u.id=rp.reporter_id ORDER BY (rp.status='open') DESC,rp.id DESC LIMIT 100").map(r=>({...r,info:get(Q[r.type],r.target_id)?.t}))});
@@ -236,7 +237,7 @@ route('GET','/admin/monitor',c=>{
 });
 route('GET','/admin/dashboard',c=>{
   adm(c);
-  const days=[7,30,90].includes(+c.q?.days)?+c.q.days:30;
+  const days=[1,7,30,90].includes(+c.q?.days)?+c.q.days:30;
   const since=`-${days} days`;
   const dayList=[];const now=new Date();
   for(let i=days-1;i>=0;i--){const d=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()-i));dayList.push(d.toISOString().slice(0,10))}
@@ -261,7 +262,7 @@ route('GET','/admin/dashboard',c=>{
     new_requests_period:requestsSeries.reduce((a,b)=>a+b,0),
   };
   const activity=all('SELECT a.action,a.detail,a.at,u.name admin FROM audit_log a LEFT JOIN users u ON u.id=a.admin_id ORDER BY a.id DESC LIMIT 15').map(r=>({action:DASH_ACTIONS[r.action]||r.action,detail:r.detail||'',at:r.at,admin:r.admin||'النظام'}));
-  return{days,labels:dayList,series:{users:usersSeries,requests:requestsSeries,profit:profitSeries,helpers:helperSeries},totals,activity};
+  return{days,visitors:visitorsSummary(days),labels:dayList,series:{users:usersSeries,requests:requestsSeries,profit:profitSeries,helpers:helperSeries},totals,activity};
 });
 
 // ---- الطلبات (الاتفاقات) للإدارة: قائمة وتصنيف ومتعثرة ----

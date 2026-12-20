@@ -1902,3 +1902,6 @@ html:has(.mg-shell.mg-dark),body:has(.mg-shell.mg-dark){background:#0f0c17!impor
 
 /* ختم توثيق التجارة الإلكترونية (المركز السعودي للأعمال): يظهر أسفل القائمة الجانبية فقط */
 #sbcSeal{display:none}#menu #sbcSeal{display:flex;justify-content:center;padding:10px 0 6px}
+
+/* بطاقة الزوار في لوحة الإدارة */
+.vis-card{margin:0 0 16px}.vis-card .vis-total{font-size:18px;color:var(--g)}.vis-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}.vis-grid h4{margin:4px 0 8px;font-size:14px;color:var(--mu)}
