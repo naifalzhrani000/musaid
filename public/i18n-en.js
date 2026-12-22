@@ -868,6 +868,8 @@ window.EN_ADMIN = {
  'اكتب ثلاثة أحرف على الأقل من الاسم أو البريد للبحث.':'Type at least three letters of the name or email to search.',
  'حساب مدير آخر لا يغيّره إلا صاحب المنصة':'Only the platform owner can change another manager\'s account',
  'استعادة النسخ لصاحب المنصة فقط':'Only the platform owner can restore a backup',
+ 'رقم الجوال مسجّل مسبقًا':'This phone number is already registered',
+ 'البريد مسجّل مسبقًا':'This email is already registered',
  'الملف تالف: فشل فحص سلامة قاعدة البيانات':'The file is damaged: the database check failed',
  'الملف تالف أو غير قابل للقراءة':'The file is damaged or unreadable',
  'النسخة لا تحتوي على حساب مدير، ولن تتمكن من الدخول بعد الاستعادة':'This backup has no manager account, so you could not sign in after restoring it',
