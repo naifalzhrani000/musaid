@@ -27,7 +27,7 @@ input,select,textarea{font:inherit;padding:8px 12px;border:1px solid var(--b);bo
 .cb{padding:14px;display:grid;gap:6px}.who{display:flex;align-items:center;gap:8px;font-size:14px}.price{background:var(--g);color:#fff;border-radius:20px;padding:2px 14px;font-weight:600}
 .wal{background:linear-gradient(135deg,#e5dffc,#eeeafc);border-radius:16px;padding:16px}
 .set a,.set .soon{display:flex;justify-content:space-between;align-items:center;padding:12px 4px;border-bottom:1px solid var(--b);text-decoration:none;color:var(--t)}.set .soon{color:var(--mu)}
-@media(max-width:700px){}
+
 .lnk{background:none;border:0;color:var(--g);text-decoration:underline;cursor:pointer;font:inherit;font-size:13px;padding:0}.pic{max-width:200px;border-radius:10px;display:block}.full{width:100%;max-height:320px;object-fit:cover;border-radius:12px}.thumb img{width:100%;height:100%;object-fit:cover}
 .ov{position:fixed;inset:0;background:#0009;z-index:20;display:grid;place-items:center;padding:12px}.mo{background:#fff;border-radius:16px;max-width:560px;width:100%;max-height:92vh;overflow:auto;padding:18px;display:grid;gap:10px}
 .ahead{display:flex;justify-content:space-between;align-items:center;margin:4px 0 16px}.ahead h2{margin:0;color:var(--g)}.ahead small{color:var(--mu)}
@@ -127,7 +127,7 @@ form a{display:inline-flex;align-items:center;min-height:44px}
 
 .faq-d{border:1px solid #d9d5e8;border-radius:14px;padding:12px 14px;margin-bottom:8px;background:#fff}.faq-d summary{cursor:pointer;font-weight:700;color:#0d0a2c}.faq-d p{margin:8px 0 0;line-height:1.8;color:#4d4666}
 
-@media print{header,footer,nav,.no-print,.mg-tabs,.menu-panel{display:none!important}body{background:#fff}.agr-doc{box-shadow:none;border:none}}
+@media print{header,footer,nav,.no-print,.menu-panel{display:none!important}body{background:#fff}.agr-doc{box-shadow:none;border:none}}
 .agr-doc ul{padding-inline-start:18px;line-height:1.9}
 
 #ft[hidden]{display:none!important}
@@ -137,173 +137,39 @@ form a{display:inline-flex;align-items:center;min-height:44px}
 .gal figure{overflow:hidden;min-width:0}.gal video{display:block;width:100%;height:110px;object-fit:cover;border-radius:10px;background:#000}.gal figcaption{font-size:12px;color:#625a76;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* لوحة الإدارة: بطاقات المؤشرات والرسوم */
-.dash-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin:0 0 16px}
-.dash-head select{border:1px solid #c1bbd3;border-radius:10px;padding:8px 12px;background:#fff;font:inherit}
+
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:18px}
 .kpi{background:#fff;border:1px solid #ebe8f7;border-radius:14px;padding:14px 16px;box-shadow:0 1px 3px rgba(60,40,140,.06)}
 .kpi small{display:block;color:#625a76;font-size:12.5px}
 .kpi b{display:block;font-size:24px;color:#241560;margin:6px 0 2px;font-variant-numeric:tabular-nums}
 .kpi span{font-size:12px;color:#625a76}
 .kpi.warn b{color:#8a1c1c}
-.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-bottom:6px}
-.chart-card{background:#fff;border:1px solid #ebe8f7;border-radius:14px;padding:14px;box-shadow:0 1px 3px rgba(60,40,140,.06)}
-.chart-card h4{margin:0 0 6px;font-size:14px;color:#241560}
 
 /* لوحة الإدارة: الجداول والتصنيفات والطلبات */
-.chip-btn{border:1px solid #c1bbd3;background:#fff;color:#2a1a72;border-radius:999px;padding:6px 14px;font:inherit;font-size:13px;cursor:pointer}
-.chip-btn.on{background:#2a1a72;color:#fff;border-color:#2a1a72}
-.ord-bar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin:12px 0}
-.ord-chips{display:flex;gap:6px;flex-wrap:wrap}
-.ord-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.ord-tools input{min-width:240px}
+
 .tbl-wrap{overflow-x:auto;background:#fff;border:1px solid #ebe8f7;border-radius:12px}
 .tbl{width:100%;border-collapse:collapse;font-size:13.5px}
 .tbl th{text-align:start;background:#f4f2fa;color:#4b4361;font-weight:600;padding:10px;border-bottom:1px solid #ebe8f7;white-space:nowrap}
 .tbl td{padding:10px;border-bottom:1px solid #ece8f8;vertical-align:middle}
 .tbl tr.stuck td{background:#fff8ec}
-.pill-warn{display:inline-block;background:#fdecec;color:#8a1c1c;border-radius:999px;padding:2px 8px;font-size:12px;margin-inline-start:4px}
-.pager{display:flex;justify-content:center;align-items:center;gap:12px;margin:14px 0}
-
-/* لوحة الإدارة: الوضع الداكن وشريط الأعلى */
-.mg-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:10px 0 0}
-.mg-top .mg-burger{margin:0}
-.mg-theme{border:1px solid #c1bbd3;background:#fff;color:#2a1a72;border-radius:10px;padding:7px 12px;font:inherit;font-size:13px;cursor:pointer;margin-inline-start:auto}
-.mg-shell.mg-dark{background:#110e18;color:#e5def7}
-.mg-shell.mg-dark .mg-tabs{background:#0d0828}
-.mg-shell.mg-dark .kpi,.mg-shell.mg-dark .chart-card,.mg-shell.mg-dark .tbl-wrap,.mg-shell.mg-dark .mg-stats{background:#181424;border-color:#29233a}
-.mg-shell.mg-dark .kpi b,.mg-shell.mg-dark .mg-h,.mg-shell.mg-dark .chart-card h4,.mg-shell.mg-dark .dash-head h2{color:#e6e1fc}
-.mg-shell.mg-dark .kpi small,.mg-shell.mg-dark .kpi span,.mg-shell.mg-dark small{color:#a299bb}
-.mg-shell.mg-dark .tbl th{background:#201b2d;color:#c6bbe5;border-color:#29233a}
-.mg-shell.mg-dark .tbl td{border-color:#251f36}
-.mg-shell.mg-dark .tbl tr.stuck td{background:#33281a}
-.mg-shell.mg-dark .mg-row{border-color:#251f36}
-.mg-shell.mg-dark .mg-row:hover{background:#1d182a}
-.mg-shell.mg-dark input,.mg-shell.mg-dark select,.mg-shell.mg-dark textarea{background:#181424;color:#e5def7;border-color:#332b47}
-.mg-shell.mg-dark .btn.alt,.mg-shell.mg-dark .chip-btn,.mg-shell.mg-dark .mg-theme{background:#181424;color:#e6e1fc;border-color:#332b47}
-.mg-shell.mg-dark .btn{background:#5f3fc4;border-color:#5f3fc4}
 
 /* تحميل هيكلي وحوار مخصص */
-.skel-wrap{display:grid;gap:10px;padding:6px 0}
-.skel{height:44px;border-radius:10px;background:linear-gradient(90deg,#ece8f8 25%,#f7f5fb 50%,#ece8f8 75%);background-size:200% 100%;animation:skel 1.2s linear infinite}
+
 @keyframes skel{to{background-position:-200% 0}}
-@media (prefers-reduced-motion:reduce){.skel{animation:none}}
-
-/* توحيد عناوين أقسام لوحة الإدارة */
-.mg-page-head{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;flex-wrap:wrap;padding:6px 0 14px;margin:0 0 16px;border-bottom:1px solid #ebe8f7}
-.mg-page-head h2{margin:0 0 2px;font-size:22px;color:#241560;font-weight:700}
-.mg-page-head small{color:#625a76;font-size:13px}
-/* عنوان القسم داخل الصفحة يُعرض في الترويسة الموحدة فقط */
-#mgBody>h3.mg-h:first-child{display:none}
-#mgBody .mg-h{font-size:16px;color:#241560;margin:18px 0 10px;font-weight:700}
-#mgBody .empty{background:#fff;border:1px dashed #ccc3e5;border-radius:14px;padding:28px 16px;color:#625a76;text-align:center}
-
-/* صفحة المحادثة المبلغ عنها */
-.chat-thread{display:flex;flex-direction:column;gap:8px;background:#f4f2fa;border:1px solid #ebe8f7;border-radius:14px;padding:14px;max-height:60vh;overflow-y:auto}
-.bubble{max-width:78%;padding:9px 12px;border-radius:14px;background:#fff;border:1px solid #ebe8f7}
-.bubble.a{align-self:flex-start;background:#fff}
-.bubble.b{align-self:flex-end;background:#eae6fc;border-color:#ddd5fb}
-.bubble small{color:#625a76;font-size:12px}
 
 /* ===== مطابقة تصميم لوحة الإدارة للمرجع ===== */
-.mg-shell{background:#f2f0f9}
-.mg-shell .mg-tabs{background:#2a1a72;padding:14px 12px 18px;gap:6px;width:auto}
-.mg-shell .mg-brand-side{display:flex;align-items:center;gap:10px;color:#fff;padding:6px 8px 16px}
-.mg-shell .mg-brand-side img{background:#fff;border-radius:12px;padding:4px}
-.mg-shell .mg-brand-side b{font-size:19px}
-.mg-shell .mg-tab{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;color:#ded6fb;font-size:14.5px;text-decoration:none}
-.mg-shell .mg-tab svg{flex:none}
-.mg-shell .mg-tab:hover{background:rgba(255,255,255,.08);color:#fff}
-.mg-shell .mg-tab.on{background:#5331b6;color:#fff;font-weight:600;box-shadow:0 6px 16px rgba(0,0,0,.18)}
-.mg-shell .mg-sep{color:#9689b9;font-size:12px;margin:16px 6px 4px}
-.mg-topbar{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#fff;border-radius:16px;padding:12px 16px;margin:0 0 18px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 6px 18px rgba(60,40,140,.06)}
-.mg-brand{display:flex;align-items:center;gap:8px;color:#2a1a72}
-.mg-brand b{font-size:20px}
-.mg-tb-end{display:flex;align-items:center;gap:10px}
-.mg-bell,.mg-avatar{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;font-size:16px}
-.mg-bell{background:#fff;border:1px solid #dfd9ef}
-.mg-avatar{background:#4326a0;color:#fff;font-weight:700}
-.mg-shell .mg-theme{border-radius:999px;padding:8px 12px}
-.hm-grid{display:grid;gap:16px}
-.hm-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+
 .card{background:#fff;border-radius:18px;padding:18px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 6px 18px rgba(60,40,140,.06)}
 .stat{display:flex;align-items:center;gap:12px;padding:16px;border-radius:18px;border:1px solid #e9e6f6;background:#fff}
 .stat small{display:block;color:#625a76;font-size:13px}
 .stat b{font-size:26px;color:#2a1a72;font-variant-numeric:tabular-nums}
-.stat-ic{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;flex:none}
-.s-red{background:#fff8f4}.s-red .stat-ic{background:#fde4d6;color:#e0592b}
-.s-blue{background:#f6f9ff}.s-blue .stat-ic{background:#e2ecff;color:#2f6fd6}
-.s-violet{background:#f5f2fe}.s-violet .stat-ic{background:#e7e1fc;color:#5331b6}
-.s-lilac{background:#f3effe;border-color:#c4b6f8}.s-lilac .stat-ic{background:#e1dbfc;color:#5331b6}
-.ch-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
-.ch-head h3{margin:0;font-size:16px;color:#2a1a72;display:flex;align-items:center;gap:8px}
-.pill-select{border:1px solid #d4ccea;border-radius:999px;padding:8px 14px;background:#fff;font:inherit;color:#2a1a72}
-.ch-wrap{position:relative}
-.chart-tip{position:absolute;top:8px;left:52%;background:#fff;border:1px solid #e9e6f6;border-radius:12px;padding:6px 12px;font-weight:600;color:#2a1a72;box-shadow:0 6px 16px rgba(60,40,140,.12)}
-.acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.act{display:flex;align-items:center;gap:12px;padding:14px;border:1px solid #e9e6f6;border-radius:16px;text-decoration:none;color:inherit;background:#fff}
-.act:hover{border-color:#c4b6f8;background:#f7f5fe}
-.act-ic{width:46px;height:46px;border-radius:14px;background:#efebfd;color:#5331b6;display:grid;place-items:center;flex:none}
-.act-t{flex:1;display:flex;flex-direction:column;min-width:0}
-.act-t b{color:#2a1a72;font-size:15px}
-.act-t small{color:#625a76;font-size:12.5px}
-.act-go{color:#8a81a3;font-size:22px;padding:0 4px}
-.feed-row{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #ece8f8}
-.feed-row:last-child{border-bottom:0}
-.feed-ic{width:36px;height:36px;border-radius:50%;background:#efebfd;color:#5331b6;display:grid;place-items:center;flex:none}
-.feed-t{flex:1;color:#2a1a72;font-weight:600;min-width:0}
-.feed-t small{display:block;color:#625a76;font-weight:400}
-.feed-time{color:#625a76;white-space:nowrap}
-.pill-btn{border:1px solid #d4ccea;border-radius:999px;padding:7px 14px;text-decoration:none;color:#2a1a72;font-size:13px;background:#fff}
-@media (max-width:900px){
-  .hm-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .acts{grid-template-columns:1fr}
-  .mg-topbar{margin-bottom:14px}
-}
-@media (max-width:900px){.mg-shell .mg-tabs{width:264px}}
-header.mg-page-head,.mg-page-head{background:transparent;color:#2a1a72;box-shadow:none;border-radius:0}
-.mg-page-head h2{color:#2a1a72}
 
 /* لوحة الإدارة: توزيع الشريط العلوي والصفحة الرئيسية حسب المرجع */
-.mg-shell{grid-template-columns:164px minmax(0,1fr);grid-template-rows:82px minmax(0,1fr);min-height:100vh;direction:inherit;background:#f4f1fc}
-.mg-shell .mg-topbar{grid-column:1/-1;grid-row:1;margin:0;border-radius:0 0 16px 16px;padding:12px 28px;z-index:2;border-bottom:1px solid #e3ddf6}
-.mg-shell .mg-tabs{grid-column:1;grid-row:2;position:sticky;top:0;height:calc(100vh - 82px);min-height:520px;border-radius:0 0 0 14px;padding:24px 10px 18px}
-.mg-shell .mg-main{grid-column:2;grid-row:2;padding:24px 28px;min-width:0}
-.mg-shell .mg-brand-side{display:none}
-.mg-shell .mg-tab{font-size:13px;padding:11px 10px;gap:8px}
-.welcome-row{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:6px 0 22px}
-.welcome-row h2{font-size:23px;line-height:1.45;color:#0d0a2c;margin:0;font-weight:700}
-.welcome-row p{color:#5e5280;margin:2px 0 0;font-size:14px}
-.welcome-row .pill-select{min-width:164px}
-.hm-grid{gap:18px}
-.hm-stats{gap:14px}
-.dash-extra{border:1px solid #e5def7;border-radius:14px;background:#fff;padding:10px 14px;color:#3b3157}
-.dash-extra summary{cursor:pointer;font-weight:600;font-size:13px}
-.extra-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;padding-top:12px}
-.extra-stats>div{display:flex;flex-direction:column;gap:3px;padding:10px 12px;background:#f7f5fd;border-radius:10px}
-.extra-stats small{color:#6c5f90;font-size:12px}
-.extra-stats b{color:#2a1a72;font-size:17px;font-variant-numeric:tabular-nums}
+
 .stat{min-height:116px;border-radius:17px;box-shadow:0 5px 18px rgba(60,40,140,.045)}
 .card{border:1px solid #e5def7;border-radius:18px;box-shadow:0 5px 18px rgba(60,40,140,.045);padding:20px}
-.chart-card2{min-height:320px}
-.ch-head h3{font-size:18px;color:#0d0a2c}
-.acts-card,.feed-card{padding:20px}
-.act{background:#faf8fd;border-color:#e5def7;border-radius:15px;min-height:82px}
-.act-ic{border-radius:50%}
-.feed-row{min-height:58px}
-.mg-shell.mg-dark .mg-topbar,.mg-shell.mg-dark .card,.mg-shell.mg-dark .act{background:#181424;border-color:#29233a}
-.mg-shell.mg-dark .dash-extra{background:#181424;border-color:#29233a;color:#e6e1fc}.mg-shell.mg-dark .extra-stats>div{background:#201b2d}.mg-shell.mg-dark .extra-stats b{color:#e6e1fc}
-.mg-shell.mg-dark .welcome-row h2,.mg-shell.mg-dark .ch-head h3,.mg-shell.mg-dark .act-t b,.mg-shell.mg-dark .feed-t{color:#e6e1fc}
-.mg-shell.mg-dark .welcome-row p,.mg-shell.mg-dark .act-t small,.mg-shell.mg-dark .feed-time{color:#a299bb}
-@media(max-width:900px){
-  .mg-shell{grid-template-columns:minmax(0,1fr);grid-template-rows:72px auto minmax(0,1fr)}
-  .mg-shell .mg-topbar{grid-column:1;grid-row:1;padding:10px 14px}
-  .mg-shell .mg-tabs{grid-column:1;grid-row:2;position:fixed;top:0;bottom:0;inset-inline-start:0;width:264px;height:100vh;min-height:0;border-radius:0;transform:translateX(105%);z-index:60}
-  .mg-shell .mg-tabs.open{transform:none}
-  .mg-shell .mg-main{grid-column:1;grid-row:3;padding:14px}
-  .mg-shell .mg-burger{display:inline-flex}
-  .welcome-row{align-items:flex-start}
-}
-@media(max-width:520px){.welcome-row{flex-direction:column}.welcome-row .pill-select{width:100%}.mg-shell .mg-main{padding:12px}.stat{padding:12px}.stat b{font-size:22px}}
+
+@media(max-width:520px){.stat{padding:12px}.stat b{font-size:22px}}
 
 /* ===== توافق الشاشات (جوال، آيباد، لابتوب، شاشات كبيرة) ===== */
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -312,18 +178,14 @@ body{overflow-x:clip}
 table{max-width:100%}
 @media (min-width:600px) and (max-width:1024px){
   main{padding:20px}
-  .mg-shell .mg-main{padding:20px}
-  .hm-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .acts{grid-template-columns:repeat(2,minmax(0,1fr))}
+
 }
 @media (min-width:1600px){
   main{max-width:1280px}
-  .mg-shell{grid-template-columns:260px minmax(0,1fr)}
+
 }
 @media (max-width:380px){
-  .mg-topbar{padding:10px}
-  .mg-brand b{font-size:17px}
-  .hm-stats{grid-template-columns:1fr}
+
   .stat b{font-size:22px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -414,7 +276,7 @@ label{font-size:15px;font-weight:600;color:var(--t)}
 
 /* الشارات والحالات */
 .pill{background:var(--ml);color:var(--g);font-size:13px;font-weight:600;padding:2px 12px;border-radius:999px;line-height:1.7}
-.pill-warn{background:#fdf3dc;color:#7a5200}
+
 .s-completed{background:#e5dffc;color:var(--g)}
 .s-cancelled,.s-disputed{background:#fbe6e2;color:#8a2b1c}
 .st{font-size:13px;font-weight:600;padding:2px 10px;border-radius:999px}
@@ -467,90 +329,11 @@ label{font-size:15px;font-weight:600;color:var(--t)}
    ========================================================== */
 html,body{overflow-x:hidden}
 @supports (overflow:clip){html,body{overflow-x:clip}}
-@media (max-width:900px){
-  body .mg-shell{grid-template-rows:auto}
-  body .mg-shell .mg-main{grid-column:1 !important;grid-row:auto !important;max-width:100%}
-  body .mg-shell .mg-topbar{grid-column:1 !important}
-}
-body .mg-shell .mg-main,body .mg-shell .mg-topbar{min-width:0}
-body .mg-shell .mg-tabs{max-width:100vw}
-
-/* توحيد الترويسة: تُخفى الترويسة العامة داخل الإدارة، ويصبح شريط الإدارة بنفس البنفسجي */
-body:has(.mg-shell) > header{display:none}
-body .mg-shell .mg-topbar{background:var(--g) !important;color:#fff;border-bottom:0 !important;min-height:64px}
-body .mg-shell .mg-topbar .mg-brand b{color:#fff}
-body .mg-shell .mg-theme{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.35)}
-body .mg-shell .mg-theme:hover{background:rgba(255,255,255,.12)}
-body .mg-shell .mg-burger{border-color:rgba(255,255,255,.35);background:transparent;color:#fff}
-
-/* ==========================================================
-   شريط الإدارة على الجوال: مضغوط ومتناسق، بلا تمدد
-   السبب: الصفحة تملأ ارتفاع الشاشة، فكان الصف الأول يتمدد ليملأ الفراغ.
-   ========================================================== */
-@media (max-width:900px){
-  body .mg-shell{align-content:start;grid-template-rows:auto auto;min-height:0}
-  body .mg-shell .mg-topbar{
-    height:auto !important;min-height:0 !important;align-self:start;
-    display:flex;align-items:center;justify-content:space-between;gap:8px;
-    padding:10px 12px !important;position:sticky;top:0;z-index:20;
-    box-shadow:0 2px 10px rgba(0,0,0,.12)
-  }
-  body .mg-shell .mg-topbar .mg-brand{display:flex;align-items:center;gap:8px;min-width:0}
-  body .mg-shell .mg-topbar .mg-brand img{width:30px !important;height:30px !important;border-radius:8px;background:#fff;padding:2px}
-  body .mg-shell .mg-topbar .mg-brand b{font-size:17px;line-height:1;white-space:nowrap}
-  body .mg-shell .mg-tb-end{display:flex;align-items:center;gap:6px}
-  body .mg-shell .mg-theme{padding:5px 10px;font-size:13px;line-height:1.4;border-radius:999px;white-space:nowrap}
-  body .mg-shell .mg-bell{font-size:17px;width:30px;height:30px;display:inline-grid;place-items:center;border-radius:50%;background:rgba(255,255,255,.12)}
-  body .mg-shell .mg-avatar{width:30px;height:30px;font-size:13px;display:inline-grid;place-items:center;border-radius:50%;background:rgba(255,255,255,.2);color:#fff;font-weight:700}
-  body .mg-shell .mg-burger{width:36px;height:36px;margin:0 !important;font-size:17px;border-radius:9px}
-  body .mg-shell .mg-main{padding:14px 14px 40px !important}
-}
-
-/* ==========================================================
-   قائمة الإدارة المنزلقة على الجوال: تُمرَّر عموديًا بالإصبع
-   السبب: الوسم <nav> كان يرث من التنسيق العام flex-wrap، فتتوزع
-   الأقسام في أعمدة أفقية بدل قائمة عمودية، ولا يبقى ما يُمرَّر.
-   ========================================================== */
-body .mg-tabs{flex-wrap:nowrap;max-width:none;margin:0;flex-direction:column}
-body .mg-tabs > *{flex-shrink:0}
-@media (max-width:900px){
-  body .mg-tabs{
-    width:264px;max-width:86vw;height:100vh;height:100dvh;
-    overflow-y:auto;-webkit-overflow-scrolling:touch;
-    overscroll-behavior:contain;touch-action:pan-y;
-    padding:18px 12px calc(24px + env(safe-area-inset-bottom,0px));
-    min-height:0;align-items:stretch
-  }
-}
-
-/* ==========================================================
-   صفحات الإدارة الداخلية تأخذ عرض الشاشة كاملًا
-   السبب: عنصر <main> العام محدّد بعرض أقصى ومركز، فتضيق أقسام
-   الإدارة (مثل الإعلانات) في منتصف الصفحة.
-   ========================================================== */
-body .mg-shell{justify-items:stretch}
-body .mg-shell main.mg-main,
-body .mg-shell .mg-main{
-  max-width:none !important;margin:0 !important;width:100%;
-  justify-self:stretch;box-sizing:border-box;display:block
-}
-body .mg-shell #mgBody,
-body .mg-shell #mgBody > *,
-body .mg-shell #mgBody section,
-body .mg-shell #mgBody .panel,
-body .mg-shell #mgBody .form{
-  max-width:100% !important;width:100%;margin-inline:0;box-sizing:border-box
-}
-body .mg-shell #mgBody .panel{max-width:100% !important}
 
 /* ==========================================================
    قائمة الإدارة على الجوال: آخر العناصر (التوظيف، تسجيل الخروج)
    تبقى فوق شريط المتصفح السفلي ويمكن الوصول إليها بالتمرير.
    ========================================================== */
-@media (max-width:900px){
-  body .mg-tabs{padding-bottom:calc(132px + env(safe-area-inset-bottom,0px)) !important;scroll-padding-bottom:132px}
-  body .mg-tabs > a[href="#/logout"]{margin-top:28px !important}
-}
 
 [hidden]{display:none !important}
 
@@ -598,34 +381,7 @@ header .logo .mark img{width:16px;height:16px;object-fit:contain}
 .acc-grid[hidden]{display:none}
 
 /* المتابعة الشاملة */
-.mon-banner{display:flex;align-items:center;gap:12px;border-radius:16px;padding:14px 16px;margin:0 0 16px;border:1px solid transparent}
-.mon-banner small{display:block;opacity:.8;font-size:12px;margin-top:2px}
-.mon-banner.b-ok{background:#ece8fc;color:#4326a0;border-color:#d7cefb}
-.mon-banner.b-warn{background:#fff7e6;color:#7a4b00;border-color:#f5d28a}
-.mon-banner.b-crit{background:#fdecec;color:#8a1f1f;border-color:#f1b5b5}
-.mon-dot{width:12px;height:12px;border-radius:50%;background:currentColor;flex:none;box-shadow:0 0 0 4px color-mix(in srgb,currentColor 20%,transparent)}
-.mon-al{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--b);color:inherit;text-decoration:none;min-height:44px}
-.mon-al:last-child{border-bottom:0}
-.mon-al i{margin-inline-start:auto;font-style:normal;color:var(--mu)}
-.mon-lv{flex:none;font-size:12px;font-weight:700;border-radius:999px;padding:2px 10px}
-.lv-critical .mon-lv{background:#fdecec;color:#8a1f1f}
-.lv-warn .mon-lv{background:#fff1cf;color:#7a4b00}
-.lv-info .mon-lv{background:#e8f0fe;color:#1f4a8a}
-.mon-ks{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
-.mon-k{background:var(--bg);border-radius:14px;padding:10px 12px;border:1px solid var(--b)}
-.mon-k small{display:block;color:var(--mu);font-size:12px}
-.mon-k b{display:block;font-size:20px;color:var(--g);margin-top:2px}
-.mon-k em{display:block;font-style:normal;font-size:11px;color:var(--mu);margin-top:2px}
-.mon-k.warn{background:#fff7e6;border-color:#f5d28a}.mon-k.warn b{color:#7a4b00}
-.mon-k.crit{background:#fdecec;border-color:#f1b5b5}.mon-k.crit b{color:#8a1f1f}
-.mon-ch{margin-top:14px}.mon-ch small{display:flex;justify-content:space-between;color:var(--mu);margin-bottom:6px}
-.mon-lg{color:#b03030}
-.mon-rr{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--b);font-size:13px}
-.mon-rr code{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;text-align:start}
-.mon-rr b{flex:none;color:var(--g)}
-.mon-ev{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--b);color:inherit;text-decoration:none;font-size:14px;min-height:44px;align-items:center}
-.mon-ev small{flex:none;color:var(--mu)}
-@media (prefers-reduced-motion:no-preference){.mon-banner.b-crit .mon-dot{animation:monPulse 1.4s ease-in-out infinite}}
+
 @keyframes monPulse{50%{transform:scale(1.35)}}
 
 /* إصلاح الصفحة الرئيسية للجوال: المحادثة تتمرّر، والأمثلة وخانة الكتابة تبقيان ظاهرتين فوق الأطراف */
@@ -646,12 +402,8 @@ header .logo .mark img{width:16px;height:16px;object-fit:contain}
 .menu-legal a{font-size:13px;color:var(--mu);padding:8px 12px;opacity:.85}
 /* صفحة حسابي */
 .acc-mail{display:block;font-size:13px;color:var(--mu);word-break:break-all;margin-top:2px}
-/* لوحة المتابعة: البطاقات لا تتمدد لتساوي ارتفاع الجار */
-.mon-ks{align-items:start}
-
 /* تحسين مساحة اللمس للروابط الصغيرة (الدخول والتسجيل) وزر الوضع الداكن في الإدارة */
 .auth-alt a{display:inline-flex;align-items:center;min-height:44px;padding:0 6px}
-#mgTheme{min-height:40px}
 
 /* اختيار التخصص: كهرباء أو سباكة أو الاثنان معًا */
 .spec-choice{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
@@ -1112,7 +864,6 @@ body.acct main,body.acct #app{max-width:none;padding:0!important;margin:0}
 .pf2-st{color:#f5b301;margin-inline-start:8px}
 .pf2 .pf2-fab{position:fixed;right:max(14px,calc(50% - 266px));bottom:calc(18px + env(safe-area-inset-bottom,0px));width:48px;height:48px;border-radius:50%;background:var(--p);color:#fff;display:grid;place-items:center;box-shadow:0 6px 16px rgba(83,49,182,.4);z-index:30}
 
-
 /* ==========================================================
    هوية الترويسة (مطابقة للصورة المرجعية): لافندر فاتح ونص كحلي
    ========================================================== */
@@ -1125,8 +876,7 @@ header .logo .mark img{filter:brightness(0);opacity:.85}
 header .hbtn{background:#fff;color:#5331b6;box-shadow:0 2px 8px rgba(60,40,140,.08)}
 
 /* الوضع الداكن للإدارة: عناوين الأقسام فاتحة ليسهل قراءتها */
-.mg-shell.mg-dark .mg-page-head,.mg-shell.mg-dark .mg-page-head h1,.mg-shell.mg-dark .mg-page-head h2,.mg-shell.mg-dark #mgBody>h2,.mg-shell.mg-dark #mgBody>h3,.mg-shell.mg-dark #mgBody>h4{color:#e6e1fc}
-.mg-shell.mg-dark .mg-page-head p,.mg-shell.mg-dark .mg-page-head small{color:#a299bb}
+
 input[type=radio],input[type=checkbox]{accent-color:#5331b6}
 
 /* تفاصيل الصورة المرجعية: عناوين الصفحات كحلية، وأزرار الاختيار دائرية بحلقة نيلية */
@@ -1187,7 +937,6 @@ label.check input[type=radio]{min-height:0;min-width:0;padding:0;box-sizing:bord
 .dt-lk{display:inline-block;margin-top:4px;color:var(--g);font-weight:700;text-decoration:none;min-height:32px}
 @media (max-width:380px){.dt-nm{font-size:19px}.dt-mode span{display:none}}
 @media (prefers-reduced-motion:reduce){.dt-tabs *{transition:none!important}}
-
 
 /* زر القائمة (الثلاث شرطات) في أعلى اليمين في كل الصفحات */
 #nav #mb{order:-1;margin-inline-start:0;display:inline-grid!important;place-items:center}
@@ -1311,71 +1060,8 @@ html[dir=ltr] .cat-card b{flex:1}
 html[dir=ltr] .cat-card{gap:4px;padding-inline:8px}
 html[dir=ltr] .cat-card b{font-size:15px;min-width:0}
 /* English admin: follow the page direction (LTR) and give the wider English labels room. */
-html[lang=en] .mg-shell{grid-template-columns:200px minmax(0,1fr)}
-html[lang=en] .mg-tab{white-space:normal}
-@media (max-width:900px){html[lang=en] .mg-shell{grid-template-columns:1fr}}
 
 .dc-disc{display:flex;gap:6px;margin-top:8px}.dc-disc input{flex:1;min-width:0;padding:8px 10px;border:1px solid #d9d5e8;border-radius:10px;font:inherit}.dc-disc-ok{display:block;margin-top:8px;color:#2e7d32;font-weight:600}
-
-
-/* ==========================================================
-   طبقة نهائية لتخطيط لوحة الإدارة (عربي وإنجليزي، جوال وحاسب)
-   تحل محل القواعد المتراكمة السابقة للقائمة والشبكة.
-   - الحاسب والآيباد: القائمة ثابتة بجانب المحتوى ولا تتحرك مع التمرير،
-     وتتبع الاتجاه تلقائيًا (يمين في العربي، يسار في الإنجليزي).
-   - الجوال: القائمة درج مخفي افتراضيًا يُفتح بزر ☰ ويُغلق بالخلفية أو Esc.
-   ========================================================== */
-body .mg-shell{display:grid !important;grid-template-columns:clamp(190px,16vw,250px) minmax(0,1fr) !important;grid-template-rows:auto minmax(0,1fr) !important;grid-template-areas:"side top" "side main" !important;align-items:start !important;align-content:start !important;min-height:100vh !important;min-width:0}
-body .mg-shell .mg-tabs{grid-area:side !important;position:sticky !important;top:0 !important;inset:auto !important;transform:none !important;transition:none !important;width:auto !important;max-width:none !important;min-width:0 !important;height:100vh !important;height:100dvh !important;min-height:0 !important;margin:0 !important;align-self:start !important;overflow-y:auto !important;overflow-x:hidden !important;overscroll-behavior:contain;z-index:30 !important;box-shadow:none !important;border-radius:0 !important;padding:18px 12px 20px !important;display:flex !important;flex-direction:column !important;gap:4px !important}
-body .mg-shell .mg-tab{min-width:0}
-body .mg-shell .mg-tab span{min-width:0;overflow:hidden;text-overflow:ellipsis}
-body .mg-shell .mg-topbar{grid-area:top !important;grid-column:auto !important;grid-row:auto !important;position:sticky !important;top:0 !important;z-index:20 !important;align-self:start !important;margin:0 !important;min-width:0 !important;height:auto !important;min-height:64px !important;padding:10px 24px !important;border-radius:0 !important;display:flex !important;align-items:center !important;justify-content:space-between !important;gap:10px !important;flex-wrap:nowrap !important}
-body .mg-shell .mg-main{grid-area:main !important;grid-column:auto !important;grid-row:auto !important;display:block !important;min-width:0 !important;max-width:none !important;width:auto !important;margin:0 !important;padding:24px 28px 48px !important;box-sizing:border-box !important;justify-self:stretch !important}
-body .mg-shell #mgBody{min-width:0;max-width:100%}
-body .mg-shell .mg-burger{display:none !important}
-body .mg-shell .mg-scrim{display:none !important}
-body .mg-shell .mg-tb-end{display:flex;align-items:center;gap:10px;flex:none}
-
-@media (min-width:901px) and (max-width:1180px){
-  body .mg-shell{grid-template-columns:184px minmax(0,1fr) !important}
-  body .mg-shell .mg-tab{font-size:13px !important;padding:10px 10px !important}
-  body .mg-shell .mg-main{padding:20px 22px 40px !important}
-  body .mg-shell .mg-topbar{padding:10px 18px !important}
-}
-
-@media (min-width:1600px){
-  body .mg-shell .mg-main{padding:28px 40px 56px !important}
-  body .mg-shell .mg-topbar{padding:12px 40px !important}
-}
-
-@media (max-width:900px){
-  body .mg-shell{grid-template-columns:minmax(0,1fr) !important;grid-template-areas:"top" "main" !important;grid-template-rows:auto minmax(0,1fr) !important}
-  body .mg-shell .mg-topbar{position:sticky !important;top:0 !important;padding:10px 14px !important;min-height:58px !important;border-radius:0 !important;grid-area:top !important}
-  body .mg-shell .mg-burger{display:inline-flex !important;flex:none;width:40px !important;height:40px !important;margin:0 !important}
-  body .mg-shell .mg-tabs{position:fixed !important;top:0 !important;bottom:0 !important;inset-inline-end:auto !important;inset-inline-start:-110% !important;width:min(300px,84vw) !important;height:100vh !important;height:100dvh !important;z-index:60 !important;transition:inset-inline-start .22s ease !important;padding:calc(16px + env(safe-area-inset-top,0px)) 12px calc(20px + env(safe-area-inset-bottom,0px)) !important;box-shadow:0 0 28px rgba(0,0,0,.28) !important;align-self:auto !important}
-  body .mg-shell .mg-tabs.open{inset-inline-start:0 !important}
-  body .mg-shell .mg-scrim.on{display:block !important;position:fixed !important;inset:0 !important;z-index:55 !important;background:rgba(14,8,40,.45) !important;border:0 !important;margin:0 !important;padding:0 !important;cursor:pointer}
-  body .mg-shell .mg-main{padding:14px 14px 40px !important}
-}
-
-@media (max-width:520px){
-  body .mg-shell .mg-topbar{padding:8px 10px !important;gap:6px !important}
-  body .mg-shell .mg-brand b{font-size:15px !important}
-  body .mg-shell .mg-brand img{width:28px !important;height:28px !important}
-  body .mg-shell .mg-bell,body .mg-shell .mg-avatar{display:none !important}
-  body .mg-shell .mg-theme,body .mg-shell .mg-tb-end button{padding:6px 9px !important;font-size:12px !important;white-space:nowrap}
-  body .mg-shell .mg-main{padding:12px 10px 40px !important}
-  body .mg-shell .mg-page-head h2{font-size:19px !important}
-  body .mg-shell .mg-stats{grid-template-columns:1fr 1fr !important}
-  body .mg-shell .mg-row{flex-wrap:wrap !important}
-  body .mg-shell #mgBody .btn{padding:8px 12px !important}
-}
-
-@media (max-width:360px){
-  body .mg-shell .mg-stats{grid-template-columns:1fr !important}
-  body .mg-shell .mg-tabs{width:86vw !important}
-  body .mg-shell .mg-brand b{font-size:14px !important}
-}
 
 /* فاتورة المتجر في الشات: كرت بجدول المنتجات المختارة بصورها وأسعارها ومجموعها */
 
@@ -1391,59 +1077,6 @@ body .mg-shell .mg-tb-end{display:flex;align-items:center;gap:10px;flex:none}
 .rv-st{color:#c98a1b;letter-spacing:1px}
 .rv-card p{margin:6px 0 0;color:#4b3d6f}
 .rv-card small{display:block;margin-top:6px;color:var(--m)}
-
-/* ===== لوحة الوضع الداكن للإدارة: ألوان موحّدة لكل العناصر، والشريط العلوي جزء منها ===== */
-body .mg-shell.mg-dark{
-  --ad-bg:#0f0c17; --ad-surface:#181424; --ad-surface-2:#1f1a2e; --ad-side:#120e1f;
-  --ad-border:#2a2440; --ad-text:#e6e1fc; --ad-muted:#a299bb; --ad-accent:#7c5ce0; --ad-accent-2:#5f3fc4;
-  --ad-ok:#b9a6ff; --ad-warn-bg:#33281a; --ad-warn-tx:#f2c46b; --ad-bad-bg:#3a1f25; --ad-bad-tx:#ff9b9b;
-  background:var(--ad-bg) !important; color:var(--ad-text) !important;
-}
-body .mg-shell.mg-dark .mg-topbar{background:var(--ad-surface) !important;border-color:var(--ad-border) !important;border-radius:0 0 16px 16px;box-shadow:none !important}
-body .mg-shell.mg-dark .mg-brand b{color:var(--ad-text) !important}
-body .mg-shell.mg-dark .mg-theme,
-body .mg-shell.mg-dark .mg-burger{background:var(--ad-surface-2) !important;color:var(--ad-text) !important;border:1px solid var(--ad-border) !important}
-body .mg-shell.mg-dark .mg-theme:hover,
-body .mg-shell.mg-dark .mg-burger:hover{background:#2a2440 !important}
-body .mg-shell.mg-dark .mg-avatar{background:var(--ad-accent-2) !important;color:#fff !important}
-body .mg-shell.mg-dark .mg-bell{color:var(--ad-text) !important}
-body .mg-shell.mg-dark .mg-tabs{background:var(--ad-side) !important;border-inline-end:1px solid var(--ad-border)}
-body .mg-shell.mg-dark .mg-tab{color:var(--ad-muted) !important}
-body .mg-shell.mg-dark .mg-tab:hover{background:var(--ad-surface) !important;color:var(--ad-text) !important}
-body .mg-shell.mg-dark .mg-tab.on,body .mg-shell.mg-dark .mg-tab[aria-current]{background:var(--ad-accent-2) !important;color:#fff !important}
-body .mg-shell.mg-dark .mg-sep{color:var(--ad-muted) !important;border-color:var(--ad-border) !important}
-body .mg-shell.mg-dark .mg-main{background:var(--ad-bg) !important}
-body .mg-shell.mg-dark .mg-page-head{border-color:var(--ad-border) !important;background:transparent !important}
-body .mg-shell.mg-dark .mg-page-head h1,body .mg-shell.mg-dark .mg-page-head h2,body .mg-shell.mg-dark .mg-h,body .mg-shell.mg-dark #mgBody>h2,body .mg-shell.mg-dark #mgBody>h3{color:var(--ad-text) !important}
-body .mg-shell.mg-dark small,body .mg-shell.mg-dark .mg-page-head small,body .mg-shell.mg-dark .mg-page-head p{color:var(--ad-muted) !important}
-body .mg-shell.mg-dark .card,
-body .mg-shell.mg-dark .panel,
-body .mg-shell.mg-dark .act,
-body .mg-shell.mg-dark .kpi,
-body .mg-shell.mg-dark .mon-k,
-body .mg-shell.mg-dark .chart-card,
-body .mg-shell.mg-dark .tbl-wrap,
-body .mg-shell.mg-dark .mg-stats,
-body .mg-shell.mg-dark .extra-stats>div,
-body .mg-shell.mg-dark .dash-extra{background:var(--ad-surface) !important;border-color:var(--ad-border) !important;color:var(--ad-text) !important;box-shadow:none !important}
-body .mg-shell.mg-dark .mon-k.warn,body .mg-shell.mg-dark .kpi.warn{background:var(--ad-warn-bg) !important;border-color:#5a4520 !important}
-body .mg-shell.mg-dark .mon-k.crit{background:var(--ad-bad-bg) !important;border-color:#6a2c35 !important}
-body .mg-shell.mg-dark .mon-k b,body .mg-shell.mg-dark .kpi b,body .mg-shell.mg-dark .act-t b,body .mg-shell.mg-dark .ch-head h3,body .mg-shell.mg-dark .extra-stats b{color:var(--ad-text) !important}
-body .mg-shell.mg-dark .mon-k em,body .mg-shell.mg-dark .kpi span{color:var(--ad-muted) !important}
-body .mg-shell.mg-dark .mon-al,body .mg-shell.mg-dark .mon-ev,body .mg-shell.mg-dark .mg-row,body .mg-shell.mg-dark .feed-row{border-color:var(--ad-border) !important;color:var(--ad-text) !important}
-body .mg-shell.mg-dark .mon-al:hover,body .mg-shell.mg-dark .mon-ev:hover,body .mg-shell.mg-dark .mg-row:hover{background:var(--ad-surface-2) !important}
-body .mg-shell.mg-dark .mon-al i{color:var(--ad-muted) !important}
-body .mg-shell.mg-dark .pill,body .mg-shell.mg-dark .pill-btn,body .mg-shell.mg-dark .pill-select{background:var(--ad-surface-2) !important;color:var(--ad-text) !important;border-color:var(--ad-border) !important}
-body .mg-shell.mg-dark .pill.warn,body .mg-shell.mg-dark .pill-warn{background:var(--ad-warn-bg) !important;color:var(--ad-warn-tx) !important}
-body .mg-shell.mg-dark .st.ok{background:#2a2148 !important;color:var(--ad-ok) !important}
-body .mg-shell.mg-dark .btn{background:var(--ad-accent-2) !important;border-color:var(--ad-accent-2) !important;color:#fff !important}
-body .mg-shell.mg-dark .btn.alt,body .mg-shell.mg-dark .chip-btn{background:var(--ad-surface-2) !important;color:var(--ad-text) !important;border-color:var(--ad-border) !important}
-body .mg-shell.mg-dark input,body .mg-shell.mg-dark select,body .mg-shell.mg-dark textarea{background:var(--ad-surface-2) !important;color:var(--ad-text) !important;border-color:var(--ad-border) !important}
-body .mg-shell.mg-dark .tbl th{background:var(--ad-surface-2) !important;color:var(--ad-muted) !important;border-color:var(--ad-border) !important}
-body .mg-shell.mg-dark .tbl td{border-color:var(--ad-border) !important;color:var(--ad-text) !important}
-body .mg-shell.mg-dark .tbl tr.stuck td{background:var(--ad-warn-bg) !important}
-body .mg-shell.mg-dark a.lnk,body .mg-shell.mg-dark .lnk{color:#b9a6ff !important}
-body .mg-shell.mg-dark .mg-scrim{background:rgba(0,0,0,.6) !important}
 
 /* إصلاح قص النص أسفل بطاقة الملف الشخصي: البطاقة تتمدد مع محتواها */
 .pf2-hero{overflow:visible}
@@ -1741,18 +1374,6 @@ header .logo .wm,#nav .logo .wm{display:block;height:26px;width:auto}
 body:has(.home-hero) .home-hero .hero-mark{-webkit-mask:none!important;mask:none!important;background:url(/brand-full.png) center/contain no-repeat!important;width:190px!important;height:140px!important}
 @media screen and (min-width:901px){body:not(:has(.mg-shell)) #nav .logo .wm{height:32px}body:has(.home-hero) .home-hero .hero-mark{width:230px!important;height:168px!important}}
 
-/* لوحة الإدارة: الشعار الموحّد وشريط القرارات */
-.mg-word{height:26px!important;width:auto!important;background:none!important;padding:0!important;border-radius:0!important}
-.mg-brand-side .mg-word{height:30px!important}
-.mg-badge{font-size:12px;font-weight:600;color:#fff;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:3px 10px;white-space:nowrap}
-.mg-brand-side{flex-direction:column;align-items:flex-start;gap:8px}
-.mg-decide{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:0 0 16px;padding:14px 16px;border-radius:14px;background:#eef8f1;border:1px solid #bfe3cb;color:#1d5b33;text-decoration:none}
-.mg-decide b{font-size:16px}.mg-decide span{font-size:14px}
-.mg-decide.on{background:#fff4e0;border-color:#f0c77a;color:#7a4a00}
-.mg-decide em{font-style:normal;margin-inline-start:auto;font-weight:600}
-.mg-shell.mg-dark .mg-decide{background:#1d2a22;border-color:#2f5a3c;color:#bfe8cc}.mg-shell.mg-dark .mg-decide.on{background:#2e2414;border-color:#7a5a1f;color:#f5d59a}
-@media (max-width:520px){.mg-word{height:22px!important}.mg-badge{font-size:11px;padding:2px 8px}}
-
 /* ===== تحسين الصفحة الرئيسية (الجوال أولًا) ===== */
 body:has(.home-hero) .home-hero p{display:block;font-size:15px;line-height:1.6;color:var(--mu);margin:10px auto 22px;max-width:300px}
 body:has(.home-hero) .home-hero h1{font-weight:700;letter-spacing:-.2px}
@@ -1817,53 +1438,6 @@ body.dchat-mode .dc-sug{border-color:#e4def5;color:var(--g)}
 @media (prefers-reduced-motion:reduce){body.dchat-mode .dc-send{transition:none}body.dchat-mode .dc-send:active{transform:none}}
 
 /* ===== تحسين لوحة الإدارة ===== */
-/* رأس الصفحة الفارغ كان يترك شريطًا خاليًا بحدّ سفلي */
-body .mg-shell .mg-page-head:empty{display:none!important}
-/* العنوان يأخذ مساحته، وقائمة المدة بعرض مناسب لا تضغطه */
-body .mg-shell .welcome-row{flex-wrap:wrap;align-items:flex-end;gap:12px 20px}
-@media (min-width:641px){body .mg-shell .welcome-row>div{flex:1 1 280px;min-width:0}}
-body .mg-shell .welcome-row>.pill-select{flex:0 0 auto;width:auto;min-width:160px;max-width:240px}
-/* البطاقات لا توزّع الفراغ بين محتواها حين تطول بجوار بطاقة أطول */
-body .mg-shell .hm-grid{align-items:start}
-body .mg-shell .hm-grid>.panel{align-content:start}
-body .mg-shell:not(.mg-dark) .panel{border:1px solid var(--b);border-radius:16px;box-shadow:0 1px 3px rgba(60,40,140,.05)}
-body .mg-shell .sec-h{min-height:0}
-@media (max-width:640px){body .mg-shell .welcome-row>.pill-select{max-width:none;width:100%}}
-/* الشريط الجانبي يبقى ثابتًا عند التمرير في الشاشات الكبيرة (كان inset:auto يلغي top:0) */
-@media (min-width:901px){body .mg-shell .mg-tabs{top:0!important;bottom:auto!important}}
-/* زر حذف الكلمة داخل الشارة: كان عرضه 8px فقط، صار هدفًا مريحًا للمس */
-body .mg-shell .mg-chip{display:inline-flex;align-items:center;gap:4px}
-body .mg-shell .mg-chip>button{width:28px;height:28px;min-height:28px;display:inline-grid;place-items:center;border-radius:50%;margin-inline-end:-6px;font-size:16px;line-height:1;cursor:pointer;transition:background .15s}
-body .mg-shell .mg-chip>button:hover{background:rgba(138,43,43,.1)}
-body .mg-shell .mg-chip>button:focus-visible{outline:none;box-shadow:var(--ring)}
-
-/* ===== الوضع الداكن في لوحة الإدارة: نصوص وعناصر بقيت بألوان الوضع الفاتح ===== */
-body .mg-shell.mg-dark .mg-main h2,body .mg-shell.mg-dark .mg-main h3,body .mg-shell.mg-dark .mg-main h4{color:var(--ad-text)!important}
-body .mg-shell.mg-dark .mg-main label{color:var(--ad-text)!important}
-body .mg-shell.mg-dark .mg-main b:not([class]),body .mg-shell.mg-dark .mg-main strong:not([class]){color:inherit!important}
-body .mg-shell.mg-dark .mg-main .empty{background:var(--ad-surface-2)!important;color:var(--ad-muted)!important;border-color:var(--ad-border)!important}
-body .mg-shell.mg-dark .mg-main .notice{background:var(--ad-warn-bg)!important;color:var(--ad-warn-tx)!important;border-color:transparent!important}
-body .mg-shell.mg-dark .mg-main .mg-chip{background:var(--ad-surface-2)!important;color:var(--ad-text)!important;border-color:var(--ad-border)!important}
-body .mg-shell.mg-dark .mg-main .mg-chip>button{color:var(--ad-bad-tx)!important}
-body .mg-shell.mg-dark .mg-main .mg-chip>button:hover{background:var(--ad-bad-bg)!important}
-body .mg-shell.mg-dark .mg-main button:not([class]):not(:disabled){background:var(--ad-surface-2);color:var(--ad-text);border-color:var(--ad-border)}
-body .mg-shell.mg-dark .mg-main .mon-banner.b-ok{background:var(--ad-surface-2)!important;color:var(--ad-ok)!important;border-color:var(--ad-border)!important}
-body .mg-shell.mg-dark .mg-main .mon-banner.b-warn{background:var(--ad-warn-bg)!important;color:var(--ad-warn-tx)!important}
-body .mg-shell.mg-dark .mg-main .mon-banner.b-crit{background:var(--ad-bad-bg)!important;color:var(--ad-bad-tx)!important}
-body .mg-shell.mg-dark .mg-main .mon-banner small{color:var(--ad-muted)!important}
-body .mg-shell.mg-dark .mg-main .mon-lv{background:var(--ad-surface-2)!important;color:var(--ad-ok)!important}
-body .mg-shell.mg-dark .mg-main td a:not([class]),body .mg-shell.mg-dark .mg-main p a:not([class]),body .mg-shell.mg-dark .mg-main li a:not([class]){color:var(--ad-ok)!important}
-/* بطاقات الإحصاء الملونة (.stat s-red/s-blue/s-violet/s-lilac) كانت تبقى بيضاء في الوضع الداكن */
-body .mg-shell.mg-dark .mg-main .stat{background:var(--ad-surface)!important;border-color:var(--ad-border)!important;box-shadow:none!important}
-body .mg-shell.mg-dark .mg-main .stat small{color:var(--ad-muted)!important}
-body .mg-shell.mg-dark .mg-main .stat b{color:var(--ad-text)!important}
-body .mg-shell.mg-dark .mg-main .s-red .stat-ic{background:rgba(224,89,43,.18)!important;color:#ff9a70!important}
-body .mg-shell.mg-dark .mg-main .s-blue .stat-ic{background:rgba(47,111,214,.2)!important;color:#8fb6ff!important}
-body .mg-shell.mg-dark .mg-main .s-violet .stat-ic,body .mg-shell.mg-dark .mg-main .s-lilac .stat-ic{background:rgba(124,92,224,.22)!important;color:var(--ad-ok)!important}
-body .mg-shell.mg-dark .mg-main .mon-lg{color:var(--ad-bad-tx)!important}
-/* خلفية الصفحة حول اللوحة في الوضع الداكن (كانت تظهر حافة فاتحة على الجانبين) */
-html:has(.mg-shell.mg-dark),body:has(.mg-shell.mg-dark){background:#0f0c17!important}
-
 /* نافذة «دخل إضافي» عند تفعيل خيار المساعد */
 .earn{text-align:center;gap:12px;max-width:420px;padding:24px 20px;animation:earnIn .22s ease-out}
 .earn-ic{animation:earnBob 1.6s ease-in-out infinite;width:64px;height:64px;margin:0 auto;border-radius:50%;display:grid;place-items:center;font-size:30px;background:linear-gradient(135deg,#efedfa,#e3dcff)}
@@ -1903,9 +1477,6 @@ html:has(.mg-shell.mg-dark),body:has(.mg-shell.mg-dark){background:#0f0c17!impor
 /* ختم توثيق التجارة الإلكترونية (المركز السعودي للأعمال): يظهر أسفل القائمة الجانبية فقط */
 #sbcSeal{display:none}#menu #sbcSeal{display:flex;justify-content:center;padding:10px 0 6px}
 
-/* بطاقة الزوار في لوحة الإدارة */
-.vis-card{margin:0 0 16px}.vis-card .vis-total{font-size:18px;color:var(--g)}.vis-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}.vis-grid h4{margin:4px 0 8px;font-size:14px;color:var(--mu)}
-
 /* مشرفو المناطق: صفحة تسجيل المحل بالرمز، وصفحة المشرف، والبطاقة، وقسم الإدارة */
 .rg-join .cat-q{display:none}
 .rg-join .auth-logo{width:150px;height:auto}
@@ -1932,7 +1503,7 @@ html:has(.mg-shell.mg-dark),body:has(.mg-shell.mg-dark){background:#0f0c17!impor
 .rg-hh{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .rg-hh h2{font-size:24px;line-height:1.35}.rg-hh small,.rg-hh div>span{color:var(--mu);font-size:14px}
 .rg-tag{display:inline-block;white-space:nowrap;border-radius:999px;padding:3px 12px;font-size:13px;font-weight:600;line-height:1.7}
-.rg-tag.ok{background:#e4f5ea;color:#17613a}.rg-tag.wait{background:var(--ml);color:var(--g)}.rg-tag.todo{background:#fdf0d8;color:#7a4b00}
+.rg-tag.ok{background:var(--ml);color:var(--g)}.rg-tag.wait{background:#f1eff7;color:#4f4866}.rg-tag.todo{background:#fdf0d8;color:#7a4b00}
 .rg-goal{display:grid;gap:8px}
 .rg-goal>div:first-child{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:15px;color:var(--mu)}
 .rg-goal b{font-size:26px;line-height:1.2;color:var(--t);font-variant-numeric:tabular-nums}.rg-goal b i,.rg-nums dd i{font-style:normal;font-size:14px;font-weight:400;color:var(--mu)}
@@ -1961,16 +1532,15 @@ html:has(.mg-shell.mg-dark),body:has(.mg-shell.mg-dark){background:#0f0c17!impor
 .rg-prev canvas{width:100%;max-width:440px;height:auto;display:block;border-radius:6px;box-shadow:0 6px 22px rgba(36,21,96,.18)}
 .rg-link{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--b);background:var(--surface);border-radius:12px;padding:10px 14px;min-height:44px;font:inherit;font-size:15px;color:var(--t);cursor:pointer}.rg-link b{color:var(--g)}
 .rg-cardbox small{line-height:1.7}
-.rg-wa{display:flex!important;align-items:center;justify-content:center;gap:8px;min-height:44px;background:#17703f!important;border-color:#17703f!important;color:#fff!important}
+.rg-wa{display:flex!important;align-items:center;justify-content:center;gap:8px;min-height:44px;background:var(--g)!important;border-color:var(--g)!important;color:#fff!important}
 
 /* قسم الإدارة */
-body .mg-shell #mgBody>.rg-back{width:auto;min-height:44px;padding:8px 18px}
-body:has(.mg-shell)>.toast{z-index:90}
+
 .rg-name{min-width:150px}.rg-nw{white-space:nowrap}
 .rg-top{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px}
 .rg-top p{margin:0;max-width:62ch;color:var(--mu);font-size:14px;line-height:1.8}
 @media(max-width:700px){.rg-top+.kpis{grid-template-columns:1fr 1fr}}
-#mgBody .rg-add{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 18px}.rg-add span{font-size:22px;line-height:1}
+.rg-add span{font-size:22px;line-height:1}
 .rg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:16px;align-items:start}
 .rg-card{display:grid;gap:14px;background:#fff;border:1px solid var(--b);border-radius:16px;padding:18px;box-shadow:var(--sh-1)}
 .rg-card h3{margin:0;font-size:19px}.rg-card .rg-goal b{font-size:20px}.rg-card .rg-nums dd{font-size:18px}.rg-card .rg-nums>div{padding:10px 12px}
@@ -1985,14 +1555,6 @@ body:has(.mg-shell)>.toast{z-index:90}
 .rg-form .rg-acts .btn{flex:1 1 130px}
 .rg-del{border:0;background:none;color:#a3261a;font:inherit;font-size:14px;font-weight:600;min-height:44px;cursor:pointer;justify-self:center}
 @media(max-width:480px){.rg-form .rg-2{grid-template-columns:1fr}.rg-card .rg-acts .btn{flex:1 1 40%}}
-body .mg-shell.mg-dark .rg-card,body .mg-shell.mg-dark .rg-nums>div{background:var(--ad-surface)!important;border-color:var(--ad-border)!important;box-shadow:none!important}
-body .mg-shell.mg-dark .rg-nums .hot{background:#241c3d!important}
-body .mg-shell.mg-dark .rg-card,body .mg-shell.mg-dark .rg-card h3,body .mg-shell.mg-dark .rg-goal>div:first-child,body .mg-shell.mg-dark .rg-nums dd,body .mg-shell.mg-dark .rg-sup{color:var(--ad-text)!important}
-body .mg-shell.mg-dark .rg-top p,body .mg-shell.mg-dark .rg-nums dt,body .mg-shell.mg-dark .rg-nums dd i,body .mg-shell.mg-dark .rg-goal>div:first-child>span,body .mg-shell.mg-dark .rg-goal b i,body .mg-shell.mg-dark .rg-hh div>span{color:var(--ad-muted)!important}
-body .mg-shell.mg-dark .rg-nums .hot dd{color:var(--ad-ok)!important}
-body .mg-shell.mg-dark .rg-sup{border-color:var(--ad-border)!important}
-body .mg-shell.mg-dark .rg-bar{background:#2a2440}body .mg-shell.mg-dark .rg-bar i{background:var(--ad-accent)}
-body .mg-shell.mg-dark .rg-tag.ok{background:#173626;color:#8fdcb0}body .mg-shell.mg-dark .rg-tag.wait{background:#2a2148;color:var(--ad-ok)}body .mg-shell.mg-dark .rg-tag.todo,body .mg-shell.mg-dark .rg-old{background:var(--ad-warn-bg);color:var(--ad-warn-tx)}
 
 /* طباعة ورقة A4 فيها 10 بطاقات بالمقاس الحقيقي */
 #rgSheet{display:none}

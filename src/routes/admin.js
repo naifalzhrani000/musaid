@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import {route, cityRecheck, syncCashHold, matchSections, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, hitOr429, DB_PATH, RESTORE_PENDING, can, helperOf, ensureCommission, cityCoverage, cityOpen, safeLink, vacuumTo, sendMail, hx} from '../core.js';
 import {ASSIST_CITIES} from '../../data.js';
-import {visitorsSummary} from './visits.js';
+import {visitorsSummary,visitorsTrend,ksaDay} from './visits.js';
 import {snapshot as perfSnapshot} from '../metrics.js';
 import {notifySup, supPayableTotal} from '../regions.js';
 route('GET','/admin/reports',c=>{can(c,'support');const Q={user:'SELECT name t FROM users WHERE id=?'};
@@ -177,9 +177,13 @@ route('GET','/admin/monitor',c=>{
       open_reports:one("SELECT COUNT(*) n FROM reports WHERE status='open'"),
       disputes:one("SELECT COUNT(*) n FROM agreements WHERE status='disputed'"),
       type_requests:one("SELECT COUNT(*) n FROM users WHERE helper_type_request IS NOT NULL"),
+      stuck:one(`SELECT COUNT(*) n FROM agreements g WHERE ${STUCK_WHERE}`),
       stuck_pending:one("SELECT COUNT(*) n FROM agreements WHERE status='pending' AND created_at<datetime('now','-3 days')"),
       stuck_completion:one("SELECT COUNT(*) n FROM agreements WHERE status='completion_requested' AND updated_at<datetime('now','-7 days')"),
-      failed_week:one("SELECT COUNT(*) n FROM failed_searches WHERE at>=datetime('now','-7 days')")
+      failed_week:one("SELECT COUNT(*) n FROM failed_searches WHERE at>=datetime('now','-7 days')"),
+      contact_new:one("SELECT COUNT(*) n FROM contact_messages WHERE status='new'"),
+      cr_pending:one("SELECT COUNT(*) n FROM users WHERE account_type='helper' AND helper_type IN ('establishment','company') AND cr_number IS NOT NULL AND cr_verified=0"),
+      ai_pending:one("SELECT COUNT(*) n FROM ai_findings WHERE status='pending'")
   };
   const perf=perfSnapshot();
   const activity={
@@ -199,30 +203,31 @@ route('GET','/admin/monitor',c=>{
   };
   const ev=[];
   for(const r of all("SELECT name,created_at at FROM users ORDER BY id DESC LIMIT 5"))ev.push({kind:'user',text:'تسجيل مستخدم جديد: '+r.name,at:r.at,link:'users'});
-  for(const r of all("SELECT reason,created_at at FROM reports ORDER BY id DESC LIMIT 5"))ev.push({kind:'report',text:'بلاغ جديد: '+String(r.reason||'').slice(0,60),at:r.at,link:'rpt'});
-  for(const r of all("SELECT id,updated_at at FROM agreements WHERE status='disputed' ORDER BY updated_at DESC LIMIT 5"))ev.push({kind:'dispute',text:'نزاع على الطلب رقم '+r.id,at:r.at,link:'rpt'});
+  for(const r of all("SELECT reason,created_at at FROM reports ORDER BY id DESC LIMIT 5"))ev.push({kind:'report',text:'شكوى جديدة: '+String(r.reason||'').slice(0,60),at:r.at,link:'rep'});
+  for(const r of all("SELECT id,updated_at at FROM agreements WHERE status='disputed' ORDER BY updated_at DESC LIMIT 5"))ev.push({kind:'dispute',text:'نزاع على الطلب رقم '+r.id,at:r.at,link:'disp'});
   for(const r of all("SELECT id,created_at at FROM agreements ORDER BY id DESC LIMIT 5"))ev.push({kind:'order',text:'طلب جديد رقم '+r.id,at:r.at,link:'orders'});
   for(const r of all("SELECT detail,at FROM audit_log WHERE action='broadcast' ORDER BY id DESC LIMIT 3"))ev.push({kind:'broadcast',text:'إشعار عام أُرسل: '+String(r.detail||'').split(':').slice(2).join(':').slice(0,60),at:r.at,link:'audit'});
   const events=ev.sort((a,b)=>String(b.at).localeCompare(String(a.at))).slice(0,12);
-  const L=[],add=(level,text,link)=>L.push({level,text,link});
+  // tech: تنبيه يخص الخادم، لا عملًا ينتظر المدير
+  const L=[],add=(level,text,link,tech=false)=>L.push({level,text,link,tech});
   const bkAge=lastBackup?(Date.now()-new Date(lastBackup.at).getTime())/36e5:null;
-  if(!dbOk)add('critical','قاعدة البيانات لا تستجيب','sys');
-  if(perf.requests>=20&&perf.error_rate>=5)add('critical','نسبة أخطاء الخادم مرتفعة: '+perf.error_rate+'%','home');
-  else if(perf.errors_5xx>0)add('warn','أخطاء خادم منذ آخر تشغيل: '+perf.errors_5xx,'home');
-  if(perf.p95_ms>1500)add('warn','بطء في الاستجابة (الأبطأ 5%): '+perf.p95_ms+' مللي ثانية','home');
-  if(perf.memory.sys_pct>=90)add('warn','ذاكرة الخادم شبه ممتلئة: '+perf.memory.sys_pct+'%','home');
-  if(perf.loop_lag_p99_ms>200)add('warn','تأخر في معالجة الطلبات: '+perf.loop_lag_p99_ms+' مللي ثانية','home');
-  if(bkAge===null)add('warn','لا توجد نسخة احتياطية بعد','sys');
-  else if(bkAge>48)add('warn','آخر نسخة احتياطية قبل '+Math.round(bkAge)+' ساعة','sys');
-  if(activity.login_blocked>0)add('warn','محاولات دخول محظورة مؤقتًا: '+activity.login_blocked,'users');
-  if(A.disputes)add('warn','نزاعات قيد المراجعة: '+A.disputes,'rpt');
-  if(A.open_reports)add('warn','بلاغات مفتوحة: '+A.open_reports,'rpt');
+  if(!dbOk)add('critical','قاعدة البيانات لا تستجيب','sys',true);
+  if(perf.requests>=20&&perf.error_rate>=5)add('critical','نسبة أخطاء الخادم مرتفعة: '+perf.error_rate+'%','home',true);
+  else if(perf.errors_5xx>0)add('warn','أخطاء خادم منذ آخر تشغيل: '+perf.errors_5xx,'home',true);
+  if(perf.p95_ms>1500)add('warn','بطء في الاستجابة (الأبطأ 5%): '+perf.p95_ms+' مللي ثانية','home',true);
+  if(perf.memory.sys_pct>=90)add('warn','ذاكرة الخادم شبه ممتلئة: '+perf.memory.sys_pct+'%','home',true);
+  if(perf.loop_lag_p99_ms>200)add('warn','تأخر في معالجة الطلبات: '+perf.loop_lag_p99_ms+' مللي ثانية','home',true);
+  if(bkAge===null)add('warn','لا توجد نسخة احتياطية بعد','sys',true);
+  else if(bkAge>48)add('warn','آخر نسخة احتياطية قبل '+Math.round(bkAge)+' ساعة','sys',true);
+  if(activity.login_blocked>0)add('warn','محاولات دخول محظورة مؤقتًا: '+activity.login_blocked,'users',true);
+  if(A.disputes)add('warn','نزاعات قيد المراجعة: '+A.disputes,'disp');
+  if(A.open_reports)add('warn','بلاغات مفتوحة: '+A.open_reports,'rep');
   if(A.stuck_pending)add('warn','اتفاقات معلّقة منذ أكثر من 3 أيام: '+A.stuck_pending,'orders');
   if(A.stuck_completion)add('warn','طلبات إتمام بلا تأكيد منذ أكثر من 7 أيام: '+A.stuck_completion,'orders');
   if(A.type_requests)add('info','طلبات تغيير نوع الحساب: '+A.type_requests,'verify');
-  if(A.failed_week)add('info','عمليات بحث بلا نتيجة خلال 7 أيام: '+A.failed_week,'cats');
-  if(!process.env.RESEND_API_KEY)add('info','البريد الإلكتروني غير مفعّل','sys');
-  if(!process.env.VAPID_PUBLIC_KEY)add('info','إشعارات الدفع غير مفعّلة','sys');
+  if(A.failed_week)add('info','عمليات بحث بلا نتيجة خلال 7 أيام: '+A.failed_week,'insights');
+  if(!process.env.RESEND_API_KEY)add('info','البريد الإلكتروني غير مفعّل','sys',true);
+  if(!process.env.VAPID_PUBLIC_KEY)add('info','إشعارات الدفع غير مفعّلة','sys',true);
   const status=L.some(x=>x.level==='critical')?'critical':L.some(x=>x.level==='warn')?'warn':'ok';
   return{
     status,alerts_list:L,performance:perf,activity,notifications,events,
@@ -247,15 +252,19 @@ route('GET','/admin/monitor',c=>{
 route('GET','/admin/dashboard',c=>{
   adm(c);
   const days=[1,7,30,90].includes(+c.q?.days)?+c.q.days:30;
-  const since=`-${days} days`;
-  const dayList=[];const now=new Date();
-  for(let i=days-1;i>=0;i--){const d=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()-i));dayList.push(d.toISOString().slice(0,10))}
-  const fill=(rows,key='n')=>{const m=Object.fromEntries(rows.map(r=>[r.d,Number(r[key])||0]));return dayList.map(d=>m[d]||0)};
-  const byDay=(sql,...args)=>all(sql,...args);
-  const usersSeries=fill(byDay(`SELECT substr(created_at,1,10) d,COUNT(*) n FROM users WHERE created_at>=datetime('now',?) GROUP BY d`,since));
-  const requestsSeries=fill(byDay(`SELECT substr(created_at,1,10) d,COUNT(*) n FROM agreements WHERE created_at>=datetime('now',?) GROUP BY d`,since));
-  const profitSeries=fill(byDay(`SELECT substr(paid_at,1,10) d,COALESCE(SUM(amount),0) n FROM agreement_commissions WHERE status IN ('paid','settled') AND paid_at>=datetime('now',?) GROUP BY d`,since),'n');
-  const helperSeries=fill(byDay(`SELECT substr(g.created_at,1,10) d,COUNT(DISTINCT x.id) n FROM agreements g JOIN users x ON x.id IN (g.a_id,g.b_id) AND x.account_type='helper' WHERE g.created_at>=datetime('now',?) GROUP BY d`,since));
+  // الأيام بتوقيت السعودية مثل عدّاد الزوار. «اليوم» يُرسم مع الأيام الستة قبله حتى يكون للخط معنى
+  const span=Math.max(days,7),dayList=Array.from({length:span},(_,i)=>ksaDay(span-1-i));
+  const startOf=ago=>new Date(Date.parse(ksaDay(ago)+'T00:00:00Z')-3*3600e3).toISOString().slice(0,19).replace('T',' ');
+  const first=startOf(span-1),from=startOf(days-1),before=startOf(days*2-1);
+  // كل مقياس: [ما يُحسب، الجدول، الشرط، عمود التاريخ]
+  const r2=n=>Math.round((Number(n)||0)*100)/100;
+  const M={users:['COUNT(*)','users','1=1','created_at'],requests:['COUNT(*)','agreements','1=1','created_at'],profit:['SUM(amount)','agreement_commissions',"status IN ('paid','settled')",'paid_at'],
+    helpers:['COUNT(DISTINCT x.id)',"agreements g JOIN users x ON x.id IN (g.a_id,g.b_id) AND x.account_type='helper'",'1=1','g.created_at']};
+  const daily=([what,table,where,col])=>{const m=new Map(all(`SELECT date(${col},'+3 hours') d,${what} n FROM ${table} WHERE ${where} AND ${col}>=? GROUP BY d`,first).map(r=>[r.d,r2(r.n)]));return dayList.map(d=>m.get(d)||0)};
+  const total=([what,table,where,col],a,b)=>r2(get(`SELECT ${what} n FROM ${table} WHERE ${where} AND ${col}>=? AND ${col}<?`,a,b).n);
+  // مجموع الفترة حتى الآن، ثم مجموع الفترة السابقة بالطول نفسه للمقارنة
+  const period=(a,b)=>({users:total(M.users,a,b),requests:total(M.requests,a,b),profit:total(M.profit,a,b)});
+  const now=period(from,'9999-12-31'),prev=period(before,from),visits=visitorsTrend(dayList,days);
   const one=(sql,...a)=>get(sql,...a);
   const totals={
     users:one('SELECT COUNT(*) n FROM users').n,
@@ -267,21 +276,24 @@ route('GET','/admin/dashboard',c=>{
     commissions_due:Math.round(one("SELECT COALESCE(SUM(amount),0) s FROM agreement_commissions WHERE status='due'").s*100)/100,
     commissions_due_count:one("SELECT COUNT(*) n FROM agreement_commissions WHERE status='due'").n,
     open_reports:one("SELECT COUNT(*) n FROM reports WHERE status='open'").n,
-    new_users_period:usersSeries.reduce((a,b)=>a+b,0),
-    new_requests_period:requestsSeries.reduce((a,b)=>a+b,0),
+    new_users_period:now.users,
+    new_requests_period:now.requests,
+    commissions_period:now.profit,
   };
   const activity=all('SELECT a.action,a.detail,a.at,u.name admin FROM audit_log a LEFT JOIN users u ON u.id=a.admin_id ORDER BY a.id DESC LIMIT 15').map(r=>({action:DASH_ACTIONS[r.action]||r.action,detail:r.detail||'',at:r.at,admin:r.admin||'النظام'}));
-  return{days,visitors:visitorsSummary(days),labels:dayList,series:{users:usersSeries,requests:requestsSeries,profit:profitSeries,helpers:helperSeries},totals,activity};
+  return{days,visitors:visitorsSummary(days),labels:dayList,series:{users:daily(M.users),requests:daily(M.requests),profit:daily(M.profit),helpers:daily(M.helpers),visitors:visits.series},prev:{...prev,visitors:visits.prev},totals,activity};
 });
 
 // ---- الطلبات (الاتفاقات) للإدارة: قائمة وتصنيف ومتعثرة ----
 const STUCK_RULES={pending:3,agreed:14,completion_requested:7};
+// شرط «متعثر» في مكان واحد، فتعرض القائمة والملخص والرئيسية العدد نفسه
+const STUCK_WHERE=`(${Object.entries(STUCK_RULES).map(([k,d])=>`(g.status='${k}' AND julianday('now')-julianday(g.updated_at)>${d})`).join(' OR ')})`;
 const ORDER_GROUPS={open:['pending'],active:['agreed','completion_requested'],completed:['completed'],cancelled:['cancelled'],disputed:['disputed','closed_disputed']};
 const ordersQuery=c=>{
   const g=String(c.q?.group||'all'), q=String(c.q?.q||'').trim().slice(0,80);
   let where='1=1';const args=[];
   if(ORDER_GROUPS[g]){where+=` AND g.status IN (${ORDER_GROUPS[g].map(()=>'?').join(',')})`;args.push(...ORDER_GROUPS[g])}
-  if(g==='stuck'){where+=` AND ((g.status='pending' AND julianday('now')-julianday(g.updated_at)>${STUCK_RULES.pending}) OR (g.status='agreed' AND julianday('now')-julianday(g.updated_at)>${STUCK_RULES.agreed}) OR (g.status='completion_requested' AND julianday('now')-julianday(g.updated_at)>${STUCK_RULES.completion_requested}))`}
+  if(g==='stuck')where+=` AND ${STUCK_WHERE}`;
   if(q){const like=`%${q.replace(/[%_\\]/g,m=>'\\'+m)}%`;where+=` AND (g.description LIKE ? ESCAPE '\\' OR a.name LIKE ? ESCAPE '\\' OR b.name LIKE ? ESCAPE '\\' OR CAST(g.id AS TEXT)=?)`;args.push(like,like,like,q.replace(/\D/g,'')||'-1')}
   return{where,args};
 };
@@ -299,7 +311,7 @@ route('GET','/admin/orders',c=>{
 route('GET','/admin/orders/summary',c=>{
   can(c,'support');
   const cnt=(sql)=>get(sql).n;
-  return{all:cnt('SELECT COUNT(*) n FROM agreements'),open:cnt("SELECT COUNT(*) n FROM agreements WHERE status='pending'"),active:cnt("SELECT COUNT(*) n FROM agreements WHERE status IN ('agreed','completion_requested')"),completed:cnt("SELECT COUNT(*) n FROM agreements WHERE status='completed'"),cancelled:cnt("SELECT COUNT(*) n FROM agreements WHERE status='cancelled'"),disputed:cnt("SELECT COUNT(*) n FROM agreements WHERE status IN ('disputed','closed_disputed')"),stuck:get(`SELECT COUNT(*) n FROM agreements g WHERE (g.status='pending' AND julianday('now')-julianday(g.updated_at)>${STUCK_RULES.pending}) OR (g.status='agreed' AND julianday('now')-julianday(g.updated_at)>${STUCK_RULES.agreed}) OR (g.status='completion_requested' AND julianday('now')-julianday(g.updated_at)>${STUCK_RULES.completion_requested})`).n};
+  return{all:cnt('SELECT COUNT(*) n FROM agreements'),open:cnt("SELECT COUNT(*) n FROM agreements WHERE status='pending'"),active:cnt("SELECT COUNT(*) n FROM agreements WHERE status IN ('agreed','completion_requested')"),completed:cnt("SELECT COUNT(*) n FROM agreements WHERE status='completed'"),cancelled:cnt("SELECT COUNT(*) n FROM agreements WHERE status='cancelled'"),disputed:cnt("SELECT COUNT(*) n FROM agreements WHERE status IN ('disputed','closed_disputed')"),stuck:cnt(`SELECT COUNT(*) n FROM agreements g WHERE ${STUCK_WHERE}`)};
 });
 // تذكير الطرفين بطلب متعثر: إشعار فقط، ولا يغيّر الحالة أو المال
 route('POST','/admin/orders/(\\d+)/nudge',c=>{

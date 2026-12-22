@@ -6,7 +6,7 @@ import {cityAr} from '../city-ar.js';
 db.exec(`CREATE TABLE IF NOT EXISTS site_visits(day TEXT NOT NULL,vid TEXT NOT NULL,country TEXT,country_name TEXT,city TEXT,at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(day,vid));
 CREATE INDEX IF NOT EXISTS idx_site_visits_day ON site_visits(day);`);
 const BOT=/bot|crawl|spider|slurp|preview|headless|lighthouse|facebookexternalhit|whatsapp|telegram/i;
-const ksaDay=(offsetDays=0)=>new Date(Date.now()+3*3600e3-offsetDays*864e5).toISOString().slice(0,10);
+export const ksaDay=(offsetDays=0)=>new Date(Date.now()+3*3600e3-offsetDays*864e5).toISOString().slice(0,10);
 let regionAr;try{regionAr=new Intl.DisplayNames(['ar'],{type:'region'})}catch{}
 route('POST','/visit',c=>{
   const ua=String(c.ua||'');if(!ua||BOT.test(ua))return{ok:1};
@@ -21,6 +21,11 @@ route('POST','/visit',c=>{
   run('INSERT OR IGNORE INTO site_visits(day,vid,country,country_name,city) VALUES(?,?,?,?,?)',day,vid,country,country_name,geo.city||cityHdr);
   return{ok:1};
 });
+// زوار كل يوم من القائمة، ومجموع الفترة السابقة بالطول نفسه (لبطاقة الزوار والرسم في رئيسية الإدارة)
+export const visitorsTrend=(dayList,days)=>{
+  const m=new Map(all('SELECT day,COUNT(*) n FROM site_visits WHERE day>=? GROUP BY day',dayList[0]).map(r=>[r.day,r.n]));
+  return{series:dayList.map(d=>m.get(d)||0),prev:get('SELECT COUNT(*) n FROM site_visits WHERE day>=? AND day<?',ksaDay(days*2-1),ksaDay(days-1)).n};
+};
 // ملخص الزوار لفترة: days=1 يعني اليوم فقط (منذ منتصف الليل بتوقيت السعودية)
 export const visitorsSummary=days=>{
   const from=ksaDay(days-1);
