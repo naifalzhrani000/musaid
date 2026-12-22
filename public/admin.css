@@ -185,6 +185,17 @@ label.mg-tick{font-weight:500;cursor:pointer}
 .mg-tick.off{opacity:.6}
 .mg-split{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px}
 .mg-gap{margin-top:28px}
+.mg-shell .mg-scroll{max-height:300px;overflow:auto}
+.mg-scroll th{position:sticky;top:0;z-index:1}
+.mg-subs select{flex:1 1 150px;width:auto;max-width:260px}
+.mg-in select{flex:0 1 240px;width:auto}
+.mg-par{display:flex!important;align-items:center;justify-content:space-between;gap:10px;margin:0!important;font-weight:500;font-size:13px;color:var(--mu)}
+.mg-par+.mg-par{margin-top:6px!important}
+.mg-shell .mg-par .mg-num{width:84px!important}
+.mg-on{display:inline-flex!important;align-items:center;justify-content:center;min-width:44px;min-height:44px;margin:-10px!important}
+.mg-facts-l{margin:6px 0;padding-inline-start:18px}
+html[dir=rtl] .mg-facts dd[dir=ltr]{text-align:right}
+.mg-list{max-height:50vh;overflow:auto}
 .mg-gap h3{margin:0;font-size:16px}
 .mg-h.sub{margin:18px 0 10px;font-size:14px}
 .mg-log{display:grid;align-content:start;min-height:160px;max-height:50vh;margin:0 0 12px;overflow:auto}
@@ -354,6 +365,9 @@ body:has(.mg-shell) .mg-ask{max-width:460px;text-align:start}
 .mg-ask>label:has([type=radio]),.mg-ask div>label:has([type=checkbox]){display:flex!important;align-items:center;gap:10px;min-height:44px;margin:0!important;font-weight:500}
 .mg-ask .mg-row{padding:0;border:0;background:none}
 .mg-ask .mg-btns{margin-top:6px}
+.mg-ask [data-hbox]{display:grid;gap:4px}
+.mg-ask [data-hbox][hidden]{display:none}
+.mg-ask [data-hbox]>label:first-child{display:grid;gap:6px}
 body:has(.mg-shell) .mo :is(.rg-ex,.rg-note){background:var(--sf2);color:var(--t)}
 body:has(.mg-shell) .mo .rg-form h4{color:var(--soft-t)}
 body:has(.mg-shell) .mo .rg-x{background:var(--sf2);color:var(--t)}

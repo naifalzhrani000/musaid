@@ -1030,7 +1030,17 @@ Object.assign(window.EN_ADMIN, {
  'يصنّف البلاغات والشكاوى ويجهّز ملف النزاع ويتابع اكتمال ملفات المساعدين.':'Sorts reports and complaints, prepares dispute files and follows up on incomplete provider profiles.',
  'يتابع الطلبات حتى الإغلاق ويرسل التذكيرات ويكتشف الطلبات المتعثرة.':'Follows orders until they close, sends reminders and finds stalled orders.','مدير المالية (قراءة فقط)':'Finance manager (read only)',
  'يطابق العمولات والمدفوعات ويكشف الفروقات. لا ينفّذ أي حركة مالية إطلاقًا.':'Matches commissions and payments and shows differences. It never moves money.','مدير التسويق والنمو':'Marketing and growth manager',
- 'يحلل الطلب حسب المدن والتخصصات ويقترح فرص التوسع والحملات.':'Analyses demand by city and specialty and suggests growth and campaign ideas.','فقط، والأرقام لا تكفي لاستنتاج واضح.':'only, too few for a clear conclusion.'
+ 'يحلل الطلب حسب المدن والتخصصات ويقترح فرص التوسع والحملات.':'Analyses demand by city and specialty and suggests growth and campaign ideas.','فقط، والأرقام لا تكفي لاستنتاج واضح.':'only, too few for a clear conclusion.',
+ 'المراجع':'References','رقم الطلب':'Order number','المتوقع':'Expected','المسجّل':'Recorded','آخر 4 أرقام من الآيبان':'Last 4 IBAN digits','الساعات':'Hours','النسبة %':'Percent %','رقم المساعد':'Provider number',
+ 'رقم الشكوى':'Complaint number','عدد المبلِّغين':'Reporters','المرحلة':'Stage','الأيام':'Days','التذكيرات':'Reminders','رقم العمولة':'Commission number','توقفوا عن الطلب':'Stopped ordering','مقتطف':'Excerpt',
+ 'المُقيَّم':'Rated user','المُقيِّم':'Rater','رقم المهمة':'Task number','رقم المستخدم':'User number','الأعلى':'Top','حالة':'Case','مهمة آلية':'Automated task','أقصى ساعات':'Max hours','من نسبة %':'From percent %',
+ 'الفاصل (أيام)':'Gap (days)','انتظار القبول (أيام)':'Waiting for acceptance (days)','انتظار التأكيد (أيام)':'Waiting for confirmation (days)','مدة التنفيذ (أيام)':'Work time (days)','أقصى تذكيرات':'Max reminders',
+ 'أيام دون نشاط':'Days without activity','تقييمات متتابعة':'Ratings in a row','عمر الحساب الجديد (ساعة)':'New account age (hours)','التنبيه قبل (أيام)':'Warn before (days)','أقل درجة':'Lowest score',
+ 'رسائل كل دورة':'Messages per run','أقصى عدد كل دورة':'Max per run','عمر الحساب (أيام)':'Account age (days)','التنبيه عند':'Warn at','إلغاءات في 30 يومًا':'Cancellations in 30 days','الحد الأدنى':'Minimum',
+ 'إرسال إشعار':'Send a notification','وضع الحساب قيد المراجعة':'Put the account under review','إيقاف الحساب 7 أيام':'Suspend the account for 7 days','توقف بعد أخطاء متتالية':'Paused after repeated errors',
+ 'تغيير الصلاحية':'Permission changed','استئناف':'Resumed','تغيير السقف اليومي':'Daily limit changed','إغلاق حالات قديمة':'Old cases closed','معالجة حالة':'Case handled','رفض اقتراح':'Suggestion rejected',
+ 'تجاهل حالة':'Case dismissed','محاكاة فقط':'Simulation only','أُلغي':'Removed','رُفع الإيقاف':'Suspension lifted','أُخفي':'Hidden','أُظهر':'Shown','لم يُنفَّذ: الحساب غير موجود':'Not done: the account does not exist',
+ 'لم يُنفَّذ: التقييم غير موجود':'Not done: the rating does not exist','كل كم دقيقة':'Every how many minutes','ساعات':'Hours'
 });
 /*ADMIN2_END*/
 /*MORE_BEGIN*/
