@@ -1,7 +1,7 @@
 # منصة مُصلح
 
 - المكتبات الخارجية ممنوعة في الإنتاج، ومسموحة للاختبار فقط.
-- التقنية: Node.js 22.13+ بدون مكتبات خارجية (`http` و`node:sqlite`)، والواجهة JavaScript عادي: الصفحة في `public/index.html`، والمنطق في `public/app.js`، والتنسيق في `public/app.css`. لا يوجد TypeScript ولا Lint ولا خطوة Build.
+- التقنية: Node.js 22.13+ بدون مكتبات خارجية (`http` و`node:sqlite`)، والواجهة JavaScript عادي: الصفحة في `public/index.html`، والمنطق في `public/app.js`، والتنسيق في `public/app.css` (ولوحة الإدارة في `public/admin.js` و`public/admin.css`، تُحمَّلان عند فتحها فقط). لا يوجد TypeScript ولا Lint ولا خطوة Build.
 - الاختبارات: `npm test` (تشغيل `node --test test.mjs`). قبل التشغيل أوقف أي خادم قديم يشغل المنفذ نفسه.
 - البنية: `server.js` للتشغيل وتسجيل المسارات، و`src/core.js` للقاعدة والدوال المشتركة، و`src/routes/` للمسارات حسب المجال، و`data.js` للبيانات الثابتة.
 - الواجهة عربية RTL، وتصميم متجاوب للجوال أولًا. لا تضف شريطًا سفليًا غير الموجود في الشريط المعتمد.

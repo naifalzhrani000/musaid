@@ -86,7 +86,8 @@ Node 22.13+ بلا أي حزم خارجية (SQLite المدمج `node:sqlite`).
 - `src/core.js`: قاعدة البيانات والدوال المشتركة.
 - `src/routes/`: `account.js` (الحساب)، `shared.js` (الأقسام والبحث والوسائط)، `feed.js` (المنشورات)، `messages.js` (المحادثات والاتفاقات والمحفظة)، `accounting.js` (المحاسبة والفواتير)، `admin.js` (الإدارة).
 - `data.js`: البيانات الثابتة.
-- `public/`: الواجهة (`index.html` و`app.js` و`app.css` و`splash.js`).
+- `public/`: الواجهة (`index.html` و`app.js` و`app.css` و`splash.js`)، ولوحة الإدارة (`admin.js` و`admin.css`، تُحمَّلان عند فتح `#/manage` فقط).
+  أقسام اللوحة وأيقوناتها وصلاحياتها في `TABS` داخل `admin.js`، واختبار أرقام الرئيسية في `admin-home.test.mjs`.
 
 ## إشعارات الدفع (Web Push)
 

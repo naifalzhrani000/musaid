@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test --test-concurrency=1 test.mjs test-ai.mjs regions.test.mjs open-vulns.test.mjs mac-key.test.mjs backup-cache.test.mjs qr-label.test.mjs oauth-link.test.mjs brand.test.mjs dropped-table.test.mjs signup-mail.test.mjs restore-guards.test.mjs finance.test.mjs reports-page.test.mjs",
+    "test": "node --test --test-concurrency=1 test.mjs test-ai.mjs regions.test.mjs open-vulns.test.mjs mac-key.test.mjs backup-cache.test.mjs qr-label.test.mjs oauth-link.test.mjs brand.test.mjs dropped-table.test.mjs signup-mail.test.mjs restore-guards.test.mjs finance.test.mjs reports-page.test.mjs admin-home.test.mjs",
     "test:integration": "node --test itest/integration.test.mjs",
     "test:browser": "node browser-suite.mjs"
   },

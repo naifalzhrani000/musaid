@@ -91,7 +91,7 @@ body:has(.mg-shell) .btn.danger:hover{filter:brightness(.92)}
 body:has(.mg-shell) .btn.del{color:var(--crit)}
 body:has(.mg-shell) .btn.del:hover{background:var(--crit-s)}
 .mg-shell .lnk{display:inline-flex;align-items:center;min-height:32px;padding:0;color:var(--g2);font-size:14px;font-weight:600;text-underline-offset:4px}
-body:has(.mg-shell) :is(input,select,textarea){min-height:44px;padding:8px 12px;border:1px solid var(--ln2);border-radius:10px;background:var(--surface);color:var(--t);font-size:15px}
+body:has(.mg-shell) :is(input,select,textarea){min-height:44px;padding:8px 12px;border:1px solid var(--ln2);border-radius:10px;background:var(--surface);color:var(--t);font-size:15px;font-weight:400}
 body:has(.mg-shell) :is(input,select,textarea):focus{border-color:var(--mark);box-shadow:var(--ring);outline:0}
 body:has(.mg-shell) :is(input,textarea)::placeholder{color:var(--mu);opacity:1}
 body:has(.mg-shell) input:is([type=checkbox],[type=radio]){flex:none;width:20px;height:20px;min-height:0;margin:0;padding:0;accent-color:var(--g)}
@@ -196,6 +196,7 @@ label.mg-tick{font-weight:500;cursor:pointer}
 .mg-facts-l{margin:6px 0;padding-inline-start:18px}
 html[dir=rtl] .mg-facts dd[dir=ltr]{text-align:right}
 .mg-list{max-height:50vh;overflow:auto}
+.mg-pre{white-space:pre-wrap}
 .mg-gap h3{margin:0;font-size:16px}
 .mg-h.sub{margin:18px 0 10px;font-size:14px}
 .mg-log{display:grid;align-content:start;min-height:160px;max-height:50vh;margin:0 0 12px;overflow:auto}

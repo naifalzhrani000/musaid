@@ -212,7 +212,7 @@ window.EN_DICT = {
  'محلك مسجّل من قبل، والرمز للمحلات الجديدة فقط':'Your shop is already registered; the code is for new shops only','نسبة المشرف من 0 إلى 10%، وتُخصم من عمولة المنصة':'The supervisor share is 0 to 10%, taken out of the platform commission','هذه الصفحة لتسجيل المحلات، وحسابك حساب إدارة أو إشراف':'This page registers shops, and yours is an admin or supervisor account','هذه المنطقة مضافة من قبل في نفس المدينة':'This region already exists in the same city',
  'سجّل محل جديد عن طريقك في منطقة':'A new shop registered through you in region','تم توثيق محل':'Shop verified:','ودخل ضمن هدفك':'counted towards your target','لم يُقبل السجل التجاري لمحل':'Commercial registration not accepted for shop','راجع الرقم مع صاحبه':'check the number with the owner',
 };
-/* Admin console (#/manage). Applied only inside .mg-shell, so these keys never change the main app. */
+/* Admin console (#/manage). Applied only while the console is open, so these keys never change the main app. */
 window.EN_ADMIN = {
  'لا توجد سجلات بعد':'No records yet','مكتملة':'Completed','المكتملة':'Completed','سنة':'year','الأحمر':'Red','تصدير':'Export',
  'تسجيل':'Register','مدير':'Manager',
@@ -1040,7 +1040,15 @@ Object.assign(window.EN_ADMIN, {
  'إرسال إشعار':'Send a notification','وضع الحساب قيد المراجعة':'Put the account under review','إيقاف الحساب 7 أيام':'Suspend the account for 7 days','توقف بعد أخطاء متتالية':'Paused after repeated errors',
  'تغيير الصلاحية':'Permission changed','استئناف':'Resumed','تغيير السقف اليومي':'Daily limit changed','إغلاق حالات قديمة':'Old cases closed','معالجة حالة':'Case handled','رفض اقتراح':'Suggestion rejected',
  'تجاهل حالة':'Case dismissed','محاكاة فقط':'Simulation only','أُلغي':'Removed','رُفع الإيقاف':'Suspension lifted','أُخفي':'Hidden','أُظهر':'Shown','لم يُنفَّذ: الحساب غير موجود':'Not done: the account does not exist',
- 'لم يُنفَّذ: التقييم غير موجود':'Not done: the rating does not exist','كل كم دقيقة':'Every how many minutes','ساعات':'Hours'
+ 'لم يُنفَّذ: التقييم غير موجود':'Not done: the rating does not exist','كل كم دقيقة':'Every how many minutes','ساعات':'Hours','آيبان مشترك بين حسابات':'IBAN shared between accounts',
+ 'إرسال إشعار داخل المنصة':'Send an in-app notification','إيقاف الحساب مؤقتًا 7 أيام':'Suspend the account for 7 days','استردادات لم تُسوَّ':'Refunds not settled',
+ 'الاحتفاظ بالعملاء وأفضل المساعدين':'Customer retention and top providers','التقرير الأسبوعي':'Weekly report','التقرير اليومي':'Daily report','الطلب غير الملبّى حسب المدينة والتخصص':'Unmet demand by city and specialty',
+ 'تذكير المساعدين بإكمال ملفاتهم':'Remind providers to complete their profiles','تذكير بالرسائل التي لم تُرد عليها':'Reminder for unanswered messages','تصنيف البلاغات وتأكيد الاستلام':'Sort complaints and confirm receipt',
+ 'تصنيف رسائل «اتصل بنا»':'Sort "Contact us" messages','تقادم العمولات المستحقة':'Overdue commissions','تقييمات غير طبيعية':'Unusual ratings','تنبيه المساعدين قبل إيقاف حساب الكاش':'Warn providers before cash suspension',
+ 'جاهزية المدن للافتتاح':'City readiness to open','حسابات مكررة محتملة':'Possible duplicate accounts','فحص سلامة دورة الطلب':'Order cycle integrity check','فحص صيغة المستندات والأرقام':'Check document and number formats',
+ 'متابعة الطلبات المتأخرة والتذكير':'Follow up on late orders','متابعة المهام المعلقة':'Follow up on pending tasks','محاولات تجاوز عمولة المنصة':'Attempts to bypass the platform commission',
+ 'مراقبة النسخ الاحتياطي':'Backup monitoring','مطابقة العمولات مع الطلبات المدفوعة':'Match commissions with paid orders','ملف النزاع والمهل':'Dispute file and deadlines','نمط إلغاء متكرر':'Repeated cancellation pattern',
+ 'ينبع النخل':'Yanbu Al Nakhl','كلمة جديدة':'New keyword','مفتوح':'Open','بلاغات':'Reports','فتح المحادثة':'Open chat','نص المحادثة':'Chat text','عدد الرسائل':'Messages','الطرفان':'Both parties','فتح البلاغ':'Open report'
 });
 /*ADMIN2_END*/
 /*MORE_BEGIN*/
@@ -1063,8 +1071,8 @@ Object.assign(window.EN_ADMIN, {
  var hasAr = /[؀-ۿ]/;
  function fix(s, list){ s = s.replace(/(\d%?) من (?=\d)/g, '$1 of '); for (var i=0;i<list.length;i++) s = s.replace(list[i][0], function(m,p){ return p + list[i][1]; }); return s; }
  function pu(s){return s.replace(/؟/g,"?").replace(/،/g,",").replace(/؛/g,";");}
- // Admin console text uses the admin keys; everything else uses the main dictionary.
- function listFor(n){ var el = n.nodeType === 3 ? n.parentNode : n; return (el && el.closest && el.closest('.mg-shell')) ? ADMIN : MAIN; }
+ // Admin console text (its pop-ups and toasts too) uses the admin keys; everything else uses the main dictionary.
+ function listFor(n){ var el = n.nodeType === 3 ? n.parentNode : n; return el && el.closest && (el.closest('.mg-shell') || (el.closest('.ov,.toast') && document.querySelector('.mg-shell'))) ? ADMIN : MAIN; }
  function tr(n){
    if (n.nodeType === 3) { if (n.parentNode && n.parentNode.closest && n.parentNode.closest('[data-noen]')) return; if (hasAr.test(n.nodeValue)) { var o = pu(fix(n.nodeValue, listFor(n))); if (o !== n.nodeValue) n.nodeValue = o; } return; }
    if (n.nodeType === 1 && n.getAttribute) {
