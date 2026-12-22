@@ -1,4 +1,5 @@
 import {route, all, get, err, can} from '../core.js';
+import {supPayableTotal} from '../regions.js';
 
 const monthOk=m=>/^\d{4}-\d{2}$/.test(m||'');
 const needMonth=c=>{const m=String(c.q?.month||'');if(!monthOk(m))throw err(400,'الشهر غير صالح (YYYY-MM)');return m};
@@ -6,13 +7,13 @@ const needMonth=c=>{const m=String(c.q?.month||'');if(!monthOk(m))throw err(400,
 // قيود اليومية للشهر: عمولات مدفوعة (وارد) ومصروفات (صادر)
 const journal=m=>[
   ...all(`SELECT COALESCE(paid_at,created_at) at,'وارد' type,'عمولة مؤكدة - اتفاق #'||agreement_id ref,'عمولة' description,amount,status
-          FROM agreement_commissions WHERE status='paid' AND substr(COALESCE(paid_at,created_at),1,7)=?`,m),
+          FROM agreement_commissions WHERE status IN ('paid','settled') AND substr(COALESCE(paid_at,created_at),1,7)=?`,m),
   ...all(`SELECT created_at at,'صادر' type,'مصروف #'||id ref,title||COALESCE(' - '||category,'') description,amount,'paid' status
           FROM expenses WHERE substr(created_at,1,7)=?`,m),
 ].sort((a,b)=>String(a.at).localeCompare(String(b.at)));
 
 const summary=m=>{
-  const income=get(`SELECT COALESCE(SUM(amount),0) s FROM agreement_commissions WHERE status='paid' AND substr(COALESCE(paid_at,created_at),1,7)=?`,m).s;
+  const income=get(`SELECT COALESCE(SUM(amount),0) s FROM agreement_commissions WHERE status IN ('paid','settled') AND substr(COALESCE(paid_at,created_at),1,7)=?`,m).s;
   const expenses=get(`SELECT COALESCE(SUM(amount),0) s FROM expenses WHERE substr(created_at,1,7)=?`,m).s;
   const payables=get(`SELECT COALESCE(SUM(amount),0) s FROM agreement_commissions WHERE status='due'`).s;
   return{income,expenses,payables};
@@ -25,7 +26,7 @@ route('GET','/admin/accounting',c=>{
   const jExp=rows.filter(r=>r.type==='صادر').reduce((a,r)=>a+Number(r.amount),0);
   const reconciled=Math.abs(jIncome-s.income)<0.005&&Math.abs(jExp-s.expenses)<0.005;
   return{month:m,income:s.income,expenses:s.expenses,profit:s.income-s.expenses,
-    payables:s.payables,
+    payables:s.payables,sup_payable:supPayableTotal(),
     entries:rows.length,reconciled};
 });
 

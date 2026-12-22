@@ -15,7 +15,7 @@ route('GET','/helper/follow',c=>{
   const commissions=get("SELECT COALESCE(SUM(amount),0) s FROM agreement_commissions WHERE helper_id=? AND status IN ('due','paid','settled')",id).s;
   // مستحقات المنصة التي لم يسددها المساعد
   const debt=get("SELECT COALESCE(SUM(amount),0) s FROM agreement_commissions WHERE helper_id=? AND status='due'",id).s;
-  const paid=get("SELECT COALESCE(SUM(amount),0) s FROM agreement_commissions WHERE helper_id=? AND status='paid'",id).s;
+  const paid=get("SELECT COALESCE(SUM(amount),0) s FROM agreement_commissions WHERE helper_id=? AND status IN ('paid','settled')",id).s;
 
   const stats=get(`SELECT
       COUNT(*) orders,

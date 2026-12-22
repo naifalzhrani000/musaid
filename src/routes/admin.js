@@ -9,6 +9,7 @@ import {route, cityRecheck, syncCashHold, matchSections, PORT, db, all, normAr, 
 import {ASSIST_CITIES} from '../../data.js';
 import {visitorsSummary} from './visits.js';
 import {snapshot as perfSnapshot} from '../metrics.js';
+import {notifySup, supPayableTotal} from '../regions.js';
 route('GET','/admin/reports',c=>{can(c,'support');const Q={user:'SELECT name t FROM users WHERE id=?'};
 return all("SELECT rp.*,u.name reporter FROM reports rp JOIN users u ON u.id=rp.reporter_id ORDER BY (rp.status='open') DESC,rp.id DESC LIMIT 100").map(r=>({...r,info:get(Q[r.type],r.target_id)?.t}))});
 route('POST','/admin/reports/(\\d+)/resolve',c=>{const a=can(c,'support'),r=get('SELECT * FROM reports WHERE id=?',c.p[0]);if(!r)throw err(404,'غير موجود');const note=str(c.b.note,3,300,'الملاحظة');if(c.b.hide&&r.type==='user'&&a.role!=='admin')throw err(403,'إيقاف الحسابات للمدير فقط');
@@ -35,9 +36,9 @@ route('GET','/admin/users/(\\d+)/pledge',c=>{adm(c);const r=get('SELECT text,ip,
 route('POST','/admin/users/(\\d+)/lift',c=>{const a=adm(c),why=str(c.b.reason,3,300,'السبب');run('UPDATE users SET flagged=0,suspended_until=NULL WHERE id=?',+c.p[0]);audit(a.id,'lift',`${c.p[0]}:${why}`);notify(+c.p[0],'تم رفع القيود عن حسابك','#/profile');return{ok:1}});
 route('GET','/admin/finance',c=>{adm(c);
 const sum=s=>get(s).s;
-const income=sum("SELECT COALESCE(SUM(amount),0) s FROM agreement_commissions WHERE status='paid'"),due=sum("SELECT COALESCE(SUM(amount),0) s FROM agreement_commissions WHERE status='due'"),expenses=sum("SELECT COALESCE(SUM(amount),0) s FROM expenses"),transfers=0;
-const ledger=[...all("SELECT 'وارد' type,'عمولة مؤكدة من اتفاق' title,amount,COALESCE(paid_at,created_at) at FROM agreement_commissions WHERE status='paid' ORDER BY id DESC LIMIT 60"),...all("SELECT 'صادر' type,title,amount,created_at at FROM expenses ORDER BY id DESC LIMIT 60")].sort((a,b)=>String(b.at).localeCompare(String(a.at))).slice(0,80);
-return{income,due,expenses,profit:income-expenses,transfers,ledger}});
+const income=sum("SELECT COALESCE(SUM(amount),0) s FROM agreement_commissions WHERE status IN ('paid','settled')"),due=sum("SELECT COALESCE(SUM(amount),0) s FROM agreement_commissions WHERE status='due'"),expenses=sum("SELECT COALESCE(SUM(amount),0) s FROM expenses"),transfers=0;
+const ledger=[...all("SELECT 'وارد' type,'عمولة مؤكدة من اتفاق' title,amount,COALESCE(paid_at,created_at) at FROM agreement_commissions WHERE status IN ('paid','settled') ORDER BY COALESCE(paid_at,created_at) DESC LIMIT 60"),...all("SELECT 'صادر' type,title,amount,created_at at FROM expenses ORDER BY id DESC LIMIT 60")].sort((a,b)=>String(b.at).localeCompare(String(a.at))).slice(0,80);
+return{income,due,expenses,profit:income-expenses,sup_payable:supPayableTotal(),transfers,ledger}});
 route('POST','/admin/expenses',c=>{const a=adm(c),title=str(c.b.title,3,120,'البند'),amt=Number(c.b.amount),cat=str(c.b.category||'',0,60,'التصنيف');if(!(amt>0)||amt>1e7)throw err(400,'المبلغ غير صالح');run('INSERT INTO expenses(title,amount,category,by_id) VALUES(?,?,?,?)',title,amt,cat||null,a.id);audit(a.id,'expense',`${title}:${amt}`);return{ok:1}});
 route('GET','/admin/users/(\\d+)/activity',c=>{adm(c);const id=+c.p[0],u=get('SELECT id,name,email,city,role,active,flagged FROM users WHERE id=?',id);if(!u)throw err(404,'المستخدم غير موجود');
 return{user:u,agreements:get('SELECT COUNT(*) n FROM agreements WHERE a_id=? OR b_id=?',id,id).n,cancels:get('SELECT COUNT(*) n FROM agreement_cancellations WHERE by_id=?',id).n,cancels30:get("SELECT COUNT(*) n FROM agreement_cancellations WHERE by_id=? AND created_at>datetime('now','-30 days')",id).n,reports_against:get("SELECT COUNT(*) n FROM reports WHERE type='user' AND target_id=?",id).n,reports_by:get('SELECT COUNT(*) n FROM reports WHERE reporter_id=?',id).n,rating:get('SELECT ROUND(AVG(stars),1) a,COUNT(*) n FROM ratings WHERE ratee_id=? AND hidden=0',id),pledged:!!get('SELECT 1 x FROM pledges WHERE user_id=?',id)}});
@@ -109,7 +110,7 @@ route('GET','/admin/city-coverage',c=>{adm(c);return ASSIST_CITIES.map(city=>{co
 route('POST','/admin/cities/open',c=>{const a=adm(c),city=String(c.b.city||'');if(!ASSIST_CITIES.includes(city))throw err(400,'المدينة غير مدرجة');let list=[];try{list=JSON.parse(SET().opened_cities||'[]')}catch{}if(!list.includes(city))list.push(city);run("INSERT INTO settings(key,value) VALUES('opened_cities',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",JSON.stringify(list));{let cc=[];try{cc=JSON.parse(SET().closed_cities||'[]')}catch{}run("INSERT INTO settings(key,value) VALUES('closed_cities',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",JSON.stringify(cc.filter(x=>x!==city)))}audit(a.id,'city_open',city);if(cityGate()){for(const r of all("SELECT id,city FROM users WHERE active=1 AND role='user' AND city IS NOT NULL AND city<>''"))if(cityMatch(r.city,city))try{notify(r.id,`أبشر! خدمات مُصلح وصلت إلى ${city}، ويمكنك الآن طلب فني سباكة أو كهرباء موثوق.`,'#/')}catch(e){console.error('city_open notify',r.id,e.message)}}return{ok:1}});
 route('POST','/admin/cities/close',c=>{const a=adm(c),city=String(c.b.city||'');let list=[];try{list=JSON.parse(SET().opened_cities||'[]')}catch{}const next=list.filter(x=>x!==city);if(next.length===list.length)throw err(404,'المدينة ليست مفتوحة');run("INSERT INTO settings(key,value) VALUES('opened_cities',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",JSON.stringify(next));{let cc=[];try{cc=JSON.parse(SET().closed_cities||'[]')}catch{}if(!cc.includes(city))cc.push(city);run("INSERT INTO settings(key,value) VALUES('closed_cities',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",JSON.stringify(cc))}audit(a.id,'city_close',city);return{ok:1}});
 route('GET','/admin/verifications',c=>{adm(c);return{cr:all("SELECT id,name,email,helper_type,cr_number FROM users WHERE account_type='helper' AND helper_type IN ('establishment','company') AND cr_number IS NOT NULL AND cr_verified!=1"),type_requests:all("SELECT id,name,email,helper_type,helper_type_request FROM users WHERE helper_type_request IS NOT NULL")}});
-route('POST','/admin/cr/(\\d+)/verify',c=>{const a=adm(c),id=+c.p[0];if(!get('SELECT id FROM users WHERE id=?',id))throw err(404,'المستخدم غير موجود');const ok=c.b.decision==='approve';run('UPDATE users SET cr_verified=? WHERE id=?',ok?1:2,id);audit(a.id,'cr_verify',`user:${id}:${ok?'approve':'reject'}`);return{ok:1}});
+route('POST','/admin/cr/(\\d+)/verify',c=>{const a=adm(c),id=+c.p[0];const u=get('SELECT id,name,cr_verified,sup_assignment_id FROM users WHERE id=?',id);if(!u)throw err(404,'المستخدم غير موجود');const ok=c.b.decision==='approve';run('UPDATE users SET cr_verified=? WHERE id=?',ok?1:2,id);if(u.cr_verified!==(ok?1:2))notifySup(u.sup_assignment_id,ok?`تم توثيق محل ${u.name}، ودخل ضمن هدفك`:`لم يُقبل السجل التجاري لمحل ${u.name}، راجع الرقم مع صاحبه`);audit(a.id,'cr_verify',`user:${id}:${ok?'approve':'reject'}`);return{ok:1}});
 route('POST','/admin/helper-type/(\\d+)/decide',c=>{const a=adm(c),id=+c.p[0];const u=get('SELECT id,helper_type_request FROM users WHERE id=?',id);if(!u||!u.helper_type_request)throw err(404,'لا يوجد طلب تغيير');
 if(c.b.decision==='approve'){run("UPDATE users SET helper_type=?,helper_type_request=NULL WHERE id=?",u.helper_type_request,id)}else{run('UPDATE users SET helper_type_request=NULL WHERE id=?',id)}
 run('INSERT INTO direct_messages(from_id,to_id,body) VALUES(?,?,?)',a.id,id,c.b.decision==='approve'?'تمت الموافقة على تغيير نوع حسابك.':'لم تتم الموافقة على تغيير نوع حسابك.');audit(a.id,'helper_type_decide',id+':'+c.b.decision);return{ok:1}});
@@ -152,7 +153,7 @@ route('GET','/admin/ratings',c=>{can(c,'support');return all('SELECT r.id,r.star
 route('POST','/admin/ratings/(\\d+)/hidden',c=>{const a=can(c,'support'),x=get('SELECT id FROM ratings WHERE id=?',+c.p[0]);if(!x)throw err(404,'التقييم غير موجود');const h=c.b.hidden?1:0;run('UPDATE ratings SET hidden=? WHERE id=?',h,x.id);audit(a.id,h?'rating_hidden':'rating_shown',String(x.id));return{ok:1}});
 
 // لوحة الرئيسية: أرقام وسلاسل زمنية من قاعدة البيانات الفعلية (لا بيانات تجريبية)
-const DASH_ACTIONS={settings:'تحديث إعدادات المنصة',expense:'تسجيل مصروف',lift:'رفع القيود عن مستخدم',post_hide:'إخفاء منشور',comment_delete:'حذف تعليق',};
+const DASH_ACTIONS={settings:'تحديث إعدادات المنصة',expense:'تسجيل مصروف',lift:'رفع القيود عن مستخدم',post_hide:'إخفاء منشور',comment_delete:'حذف تعليق',region_add:'إضافة منطقة ومشرفها',region_edit:'تعديل منطقة',region_supervisor:'تغيير مشرف منطقة',region_active:'تفعيل منطقة أو إيقافها',region_payout:'صرف نسبة مشرف',region_delete:'حذف منطقة'};
 route('GET','/admin/monitor',c=>{
   adm(c);
   const one=(sql,...a)=>{const r=get(sql,...a);return r?Number(r.n)||0:0};
@@ -245,7 +246,7 @@ route('GET','/admin/dashboard',c=>{
   const byDay=(sql,...args)=>all(sql,...args);
   const usersSeries=fill(byDay(`SELECT substr(created_at,1,10) d,COUNT(*) n FROM users WHERE created_at>=datetime('now',?) GROUP BY d`,since));
   const requestsSeries=fill(byDay(`SELECT substr(created_at,1,10) d,COUNT(*) n FROM agreements WHERE created_at>=datetime('now',?) GROUP BY d`,since));
-  const profitSeries=fill(byDay(`SELECT substr(paid_at,1,10) d,COALESCE(SUM(amount),0) n FROM agreement_commissions WHERE status='paid' AND paid_at>=datetime('now',?) GROUP BY d`,since),'n');
+  const profitSeries=fill(byDay(`SELECT substr(paid_at,1,10) d,COALESCE(SUM(amount),0) n FROM agreement_commissions WHERE status IN ('paid','settled') AND paid_at>=datetime('now',?) GROUP BY d`,since),'n');
   const helperSeries=fill(byDay(`SELECT substr(g.created_at,1,10) d,COUNT(DISTINCT x.id) n FROM agreements g JOIN users x ON x.id IN (g.a_id,g.b_id) AND x.account_type='helper' WHERE g.created_at>=datetime('now',?) GROUP BY d`,since));
   const one=(sql,...a)=>get(sql,...a);
   const totals={
@@ -254,7 +255,7 @@ route('GET','/admin/dashboard',c=>{
     requests:one('SELECT COUNT(*) n FROM agreements').n,
     active_requests:one("SELECT COUNT(*) n FROM agreements WHERE status IN ('agreed','completion_requested')").n,
     completed_requests:one("SELECT COUNT(*) n FROM agreements WHERE status='completed'").n,
-    commissions_total:Math.round(one("SELECT COALESCE(SUM(amount),0) s FROM agreement_commissions WHERE status='paid'").s*100)/100,
+    commissions_total:Math.round(one("SELECT COALESCE(SUM(amount),0) s FROM agreement_commissions WHERE status IN ('paid','settled')").s*100)/100,
     commissions_due:Math.round(one("SELECT COALESCE(SUM(amount),0) s FROM agreement_commissions WHERE status='due'").s*100)/100,
     commissions_due_count:one("SELECT COUNT(*) n FROM agreement_commissions WHERE status='due'").n,
     open_reports:one("SELECT COUNT(*) n FROM reports WHERE status='open'").n,
@@ -312,7 +313,7 @@ route('DELETE','/admin/orders/(\\d+)',c=>{
   tx(()=>{
     // إن دخلت عمولته في فاتورة منصة: تُزال منها ويُنقص مبلغها، وتُحذف الفاتورة إن فرغت
     if(cm)for(const f of all('SELECT id,amount,commission_ids FROM platform_invoices')){let ids;try{ids=JSON.parse(f.commission_ids||'[]').map(Number)}catch{continue}if(!ids.includes(cm.id))continue;const rest=ids.filter(x=>x!==cm.id);if(!rest.length)run('DELETE FROM platform_invoices WHERE id=?',f.id);else run('UPDATE platform_invoices SET commission_ids=?,amount=? WHERE id=?',JSON.stringify(rest),Math.max(0,Math.round((f.amount-cm.amount)*100)/100),f.id)}
-    for(const t of ['ratings','agreement_cancellations','agreement_notes','agreement_commissions','tasks'])run(`DELETE FROM ${t} WHERE agreement_id=?`,id);
+    for(const t of ['ratings','agreement_cancellations','agreement_notes','sup_shares','agreement_commissions','tasks'])run(`DELETE FROM ${t} WHERE agreement_id=?`,id);
     run('DELETE FROM agreements WHERE id=?',id);
   });
   audit(a.id,'order_delete',`${id}:${String(g.description).slice(0,80)}`);
@@ -376,7 +377,7 @@ route('GET','/admin/helper-performance',c=>{
       (SELECT COUNT(*) FROM agreements g WHERE (g.a_id=u.id OR g.b_id=u.id) AND g.status='completed' AND g.created_at>=datetime('now',?)) completed,
       (SELECT COUNT(*) FROM agreements g WHERE (g.a_id=u.id OR g.b_id=u.id) AND g.status='cancelled' AND g.created_at>=datetime('now',?)) cancelled,
       (SELECT COUNT(*) FROM reports rp WHERE rp.type='user' AND rp.target_id=u.id) reports,
-      (SELECT COALESCE(SUM(ac.amount),0) FROM agreement_commissions ac WHERE ac.helper_id=u.id AND ac.status='paid') commissions_paid
+      (SELECT COALESCE(SUM(ac.amount),0) FROM agreement_commissions ac WHERE ac.helper_id=u.id AND ac.status IN ('paid','settled')) commissions_paid
     FROM users u WHERE u.account_type='helper' AND u.role!='admin' ORDER BY completed DESC, u.id LIMIT 200`,`-${days} days`,`-${days} days`,`-${days} days`).map(r=>({...r,days}));
 });
 
