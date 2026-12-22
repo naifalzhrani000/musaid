@@ -11,8 +11,11 @@ import {ASSIST_CITIES} from '../../data.js';
 import {visitorsSummary,visitorsTrend,ksaDay} from './visits.js';
 import {snapshot as perfSnapshot} from '../metrics.js';
 import {notifySup, supPayableTotal} from '../regions.js';
-route('GET','/admin/reports',c=>{can(c,'support');const Q={user:'SELECT name t FROM users WHERE id=?'};
-return all("SELECT rp.*,u.name reporter FROM reports rp JOIN users u ON u.id=rp.reporter_id ORDER BY (rp.status='open') DESC,rp.id DESC LIMIT 100").map(r=>({...r,info:get(Q[r.type],r.target_id)?.t}))});
+// ما يخص كل بلاغ. نص الرسالة لا يظهر في القائمة: يُقرأ من صفحة المحادثة التي يُسجَّل كل فتح لها
+const REPORT_INFO={user:'SELECT name t FROM users WHERE id=?',message:"SELECT 'رسالة من '||u.name t FROM direct_messages m JOIN users u ON u.id=m.from_id WHERE m.id=?",
+rating:"SELECT 'تقييم '||r.stars||' من 5 على '||u.name||CASE WHEN COALESCE(r.comment,'')='' THEN '' ELSE ': '||r.comment END t FROM ratings r JOIN users u ON u.id=r.ratee_id WHERE r.id=?"};
+route('GET','/admin/reports',c=>{can(c,'support');
+return all("SELECT rp.*,u.name reporter FROM reports rp JOIN users u ON u.id=rp.reporter_id ORDER BY (rp.status='open') DESC,rp.id DESC LIMIT 100").map(r=>({...r,info:REPORT_INFO[r.type]?get(REPORT_INFO[r.type],r.target_id)?.t:undefined}))});
 route('POST','/admin/reports/(\\d+)/resolve',c=>{const a=can(c,'support'),r=get('SELECT * FROM reports WHERE id=?',c.p[0]);if(!r)throw err(404,'غير موجود');const note=str(c.b.note,3,300,'الملاحظة');if(c.b.hide&&r.type==='user'&&a.role!=='admin')throw err(403,'إيقاف الحسابات للمدير فقط');if(c.b.hide&&r.type==='user')guardAdmin(a,get('SELECT id,role FROM users WHERE id=?',r.target_id));
 if(c.b.hide){if(r.type==='rating')run('UPDATE ratings SET hidden=1 WHERE id=?',r.target_id);if(r.type==='user'&&r.target_id!==a.id){run('UPDATE users SET active=0 WHERE id=?',r.target_id);run('DELETE FROM sessions WHERE user_id=?',r.target_id);cityRecheck(r.target_id,get('SELECT city FROM users WHERE id=?',r.target_id)?.city)}}
 run("UPDATE reports SET status='resolved',note=? WHERE id=?",note,r.id);
