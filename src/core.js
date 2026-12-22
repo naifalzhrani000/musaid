@@ -222,6 +222,10 @@ const userOf=t=>ownerPromote(t?get('SELECT u.id,u.name,u.email,u.city,u.role,u.a
 const need=c=>{if(!c.u)throw err(401,'سجّل الدخول أولًا');return c.u};
 const verified=c=>{const u=need(c);if(!u.email_verified&&VERIFY_REQUIRED)throw err(403,'فعّل بريدك الإلكتروني أولًا');return u};
 const adm=c=>{if(need(c).role!=='admin')throw err(403,'غير مصرح');return c.u};
+// صاحب المنصة: مدير بريده الموثّق ضمن ADMIN_EMAIL. لا يغيّر حساب مدير آخر (كلمة المرور أو الدور أو الإيقاف) ولا يستعيد نسخة إلا هو
+export const isOwner=u=>!!u&&u.role==='admin'&&u.email_verified===1&&ADMINS.has(String(u.email).toLowerCase());
+export const guardAdmin=(a,t)=>{if(t&&t.role==='admin'&&t.id!==a.id&&!isOwner(a))throw err(403,'حساب مدير آخر لا يغيّره إلا صاحب المنصة')};
+export const ownerOnly=c=>{const a=adm(c);if(ADMINS.size&&!isOwner(a))throw err(403,'استعادة النسخ لصاحب المنصة فقط');return a};
 const can=(c,area)=>{const u=need(c);if(u.role==='admin')return u;if(u.role==='staff'&&(u.perms||'').split(',').includes(area))return u;throw err(403,'لا تملك صلاحية لهذا القسم')};
 const str=(v,min,max,n)=>{v=String(v??'').trim();if(v.length<min||v.length>max)throw err(400,`${n}: الطول بين ${min} و${max} حرفًا`);return v};
 const num=(v,n)=>{if(v===''||v==null)return null;v=Number(v);if(!(v>=0)||v>1e7)throw err(400,n+' غير صالح');return v};
@@ -254,8 +258,8 @@ const saveSpecialties=(uid,skillIds,catIds)=>{run('DELETE FROM user_skills WHERE
 const cleanSections=raw=>{const ids=[...new Set((Array.isArray(raw)?raw:[]).map(Number).filter(Number.isInteger))];if(ids.length>2)throw err(400,'اختر قسمًا أو قسمين كحد أقصى لخدماتك');for(const id of ids)if(!get('SELECT 1 x FROM skill_categories WHERE id=?',id))throw err(400,'القسم غير صالح');return ids};
 const saveSections=(uid,ids)=>{run('DELETE FROM user_sections WHERE user_id=?',uid);for(const id of ids)run('INSERT INTO user_sections(user_id,category_id) VALUES(?,?)',uid,id)};
 const sha=s=>crypto.createHash('sha256').update(s).digest('hex');
-// مفتاح HMAC للرموز القصيرة: من APP_SECRET إن وُجد (يُفضّل ألا يُخزَّن مع البيانات)، وإلا مفتاح عشوائي محفوظ في الإعدادات
-let _macKey=null;const macKey=()=>{if(_macKey)return _macKey;if(process.env.APP_SECRET){_macKey=process.env.APP_SECRET;return _macKey}let r=get("SELECT value FROM settings WHERE key='mac_key'");if(!r){run("INSERT OR IGNORE INTO settings(key,value) VALUES('mac_key',?)",crypto.randomBytes(32).toString('hex'));r=get("SELECT value FROM settings WHERE key='mac_key'")}_macKey=r.value;return _macKey};
+// مفتاح HMAC للرموز القصيرة: من APP_SECRET. من دونه مفتاح عشوائي في الذاكرة فقط، لا يُحفظ في القاعدة كي لا يدخل النسخ الاحتياطية. أثره: الرموز الصادرة قبل إعادة التشغيل تبطل، وصلاحيتها 10 دقائق أصلًا
+let _macKey=null;const macKey=()=>{if(_macKey)return _macKey;if(process.env.APP_SECRET){_macKey=process.env.APP_SECRET;return _macKey}console.warn('تحذير: APP_SECRET غير مضبوط، والرموز القصيرة تستخدم مفتاحًا مؤقتًا في الذاكرة. اضبطه في إعدادات الخادم');_macKey=crypto.randomBytes(32).toString('hex');return _macKey};
 const macOf=s=>crypto.createHmac('sha256',macKey()).update(s).digest('hex');
 const hesc=s=>String(s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const mailTry=async(key,to,subject,html)=>{ // يرجع {ok,transient}: transient=عطل مؤقت يستحق إعادة المحاولة

@@ -30,5 +30,13 @@ test('نسخة الإدارة تُرسل بـ no-store', async () => {
     assert.equal(r.status, 200);
     assert.equal(r.headers.get('cache-control'), 'no-store');
     assert.ok((await r.arrayBuffer()).byteLength > 1000, 'الملف يحوي قاعدة بيانات');
+    const csv = await fetch(B + '/api/admin/export?type=users', {headers: {cookie: 'sid=' + tok}});
+    assert.equal(csv.status, 200);
+    assert.equal(csv.headers.get('cache-control'), 'no-store', 'ملفات التصدير تحمل بيانات المستخدمين');
+    const w = new DatabaseSync(DBF); w.exec('PRAGMA busy_timeout=5000');
+    const fid = Number(w.prepare("INSERT INTO attachments(user_id,mime,data) VALUES(?,'image/png',?)").run(uid, Buffer.from('صورة')).lastInsertRowid); w.close();
+    const img = await fetch(B + '/api/files/' + fid, {headers: {cookie: 'sid=' + tok}});
+    assert.equal(img.status, 200);
+    assert.equal(img.headers.get('cache-control'), 'private, max-age=86400', 'الصور تبقى مخزّنة كما كانت');
   } finally { await stop(srv); }
 });
