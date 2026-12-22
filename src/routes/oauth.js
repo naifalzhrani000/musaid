@@ -37,9 +37,8 @@ async function verifyGoogle(cred) {
 
 route('GET', '/auth/config', () => ({google: process.env.GOOGLE_CLIENT_ID || null}));
 
-route('POST', '/auth/google', async c => {
-  hitOr429('gg|' + c.ip, 30);
-  const p = await verifyGoogle(c.b.credential);
+// اختيار الحساب بعد التحقق من رمز Google. مُصدَّرة كي تُختبر دون اتصال بـ Google
+export async function resolveGoogleUser(p, b) {
   const key = 'oauth:google:' + p.sub;
   const link = get('SELECT value FROM settings WHERE key=?', key);
   let u = link ? get('SELECT * FROM users WHERE id=?', +link.value) : null;
@@ -48,19 +47,20 @@ route('POST', '/auth/google', async c => {
     u = get('SELECT * FROM users WHERE email=?', email);
     if (u) {
       // حساب موجود ببريد لم يُوثَّق: قد يكون أنشأه شخص آخر ببريد صاحب Google. صاحب البريد الحقيقي يتسلّمه:
-      // كلمة مرور عشوائية جديدة، وحذف كل جلساته، وتوثيق البريد، فلا يبقى لمن أنشأه أي وصول
+      // كلمة مرور عشوائية جديدة، وحذف كل جلساته وأجهزة إشعاراته، وتوثيق البريد، فلا يبقى لمن أنشأه أي وصول
       if (u.email_verified !== 1) {
         if (!u.active) throw err(403, 'الحساب معطّل');
         const pass = await hashAsync(crypto.randomBytes(32).toString('hex'));
         run('UPDATE users SET pass=?, email_verified=1 WHERE id=?', pass, u.id);
         run('DELETE FROM sessions WHERE user_id=?', u.id);
+        run('DELETE FROM push_subscriptions WHERE user_id=?', u.id);
         run('INSERT INTO audit_log(admin_id,action,detail) VALUES(?,?,?)', u.id, 'google_claim_unverified', `user:${u.id}`);
         u = get('SELECT * FROM users WHERE id=?', u.id);
       }
       run('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)', key, String(u.id));
     } else {
       // لا يُنشأ الحساب قبل موافقة المستخدم: الواجهة تعرض نافذة التأكيد ثم تعيد الطلب
-      if (c.b.age !== true || c.b.terms !== true) return {consent_required: true};
+      if (b.age !== true || b.terms !== true) return {consent_required: true};
       // حساب عميل جديد: الاسم من Google، وكلمة مرور عشوائية لا يعرفها أحد، والموافقة على الشروط عند الدخول
       let name = String(p.name || '').trim().slice(0, 60);
       if (name.length < 2) name = String(p.email).split('@')[0].slice(0, 60);
@@ -68,13 +68,20 @@ route('POST', '/auth/google', async c => {
       const pass = await hashAsync(crypto.randomBytes(32).toString('hex'));
       const id = Number(run('INSERT INTO users(name,email,pass,city,role,account_type,email_verified) VALUES(?,?,?,?,?,?,?)', name, email, pass, '', 'user', 'client', 1).lastInsertRowid);
       run("UPDATE users SET age_ok=1,terms_version=?,terms_at=datetime('now') WHERE id=?", TERMS_VERSION, id);
-      run('UPDATE users SET marketing_opt_in=?,marketing_opt_in_at=? WHERE id=?', c.b.marketing === true ? 1 : 0, c.b.marketing === true ? new Date().toISOString() : null, id);
+      run('UPDATE users SET marketing_opt_in=?,marketing_opt_in_at=? WHERE id=?', b.marketing === true ? 1 : 0, b.marketing === true ? new Date().toISOString() : null, id);
       run('INSERT INTO settings(key,value) VALUES(?,?)', key, String(id));
       notifySignup(id, 'google');
       u = get('SELECT * FROM users WHERE id=?', id);
     }
   }
   if (!u.active) throw err(403, 'الحساب معطّل');
+  return u;
+}
+
+route('POST', '/auth/google', async c => {
+  hitOr429('gg|' + c.ip, 30);
+  const u = await resolveGoogleUser(await verifyGoogle(c.b.credential), c.b);
+  if (u.consent_required) return u;
   startSession(c.res, u.id);
   return {ok: 1};
 });

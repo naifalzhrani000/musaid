@@ -1,6 +1,6 @@
 import {test,before,after} from 'node:test';import assert from 'node:assert/strict';import {spawn} from 'node:child_process';
-const macKeyOf=(file)=>{const d=new DatabaseSync(file);const r=d.prepare("SELECT value FROM settings WHERE key='mac_key'").get();d.close();return r?.value};
-const macFor=(file,s)=>createHmac('sha256',macKeyOf(file)).update(s).digest('hex');
+process.env.APP_SECRET='test-app-secret';process.env.PUSH_ALLOWED_HOSTS='push.example'; // ترثه كل الخوادم التي يشغّلها هذا الملف، فالمفتاح لا يُحفظ في القاعدة
+const macFor=s=>createHmac('sha256',process.env.APP_SECRET).update(s).digest('hex');
 import {DatabaseSync} from 'node:sqlite';
 import {createHash,createHmac} from 'node:crypto';
 import {existsSync,readdirSync,statSync} from 'node:fs';
@@ -364,7 +364,7 @@ const db=new DatabaseSync(DBF);const row=db.prepare('SELECT code_hash FROM reset
 assert.ok(row,'الرمز محفوظ');
 const sh=s=>createHash('sha256').update(s).digest('hex');
 const code='482193';
-const db2=new DatabaseSync(DBF);db2.prepare('UPDATE reset_codes SET code_hash=?,attempts=0 WHERE user_id=?').run(macFor(DBF,code+':'+uid),uid);db2.close();
+const db2=new DatabaseSync(DBF);db2.prepare('UPDATE reset_codes SET code_hash=?,attempts=0 WHERE user_id=?').run(macFor(code+':'+uid),uid);db2.close();
 const x=cl();
 assert.equal((await x('/reset-code','POST',{email:'otp1@t.sa',code:'000000'})).s,400);
 assert.equal((await x('/reset-code','POST',{email:'otp1@t.sa',code})).s,200,'الرمز الصحيح يعمل');
@@ -374,7 +374,7 @@ const t=(await x('/reset-code','POST',{email:'otp1@t.sa',code})).j;assert.equal(
 test('الرمز المكوّن من 6 أرقام يُقفل بعد 5 محاولات خاطئة',async()=>{
 const c=await cl();await c('/register','POST',{name:'قفل الرمز',email:'lock1@t.sa',password:'12345678',terms:1,age:1,phone:ph()});
 const uid=(await c('/me')).j.user.id;const sh=s=>createHash('sha256').update(s).digest('hex');
-const db=new DatabaseSync(DBF);db.prepare("INSERT OR REPLACE INTO reset_codes(user_id,code_hash,expires_at,attempts) VALUES(?,?,datetime('now','+10 minutes'),0)").run(uid,macFor(DBF,'777731:'+uid));db.close();
+const db=new DatabaseSync(DBF);db.prepare("INSERT OR REPLACE INTO reset_codes(user_id,code_hash,expires_at,attempts) VALUES(?,?,datetime('now','+10 minutes'),0)").run(uid,macFor('777731:'+uid));db.close();
 const x=cl();
 for(let i=0;i<5;i++)assert.equal((await x('/reset-code','POST',{email:'lock1@t.sa',code:'000000'})).s,400);
 assert.equal((await x('/reset-code','POST',{email:'lock1@t.sa',code:'777731'})).s,400,'بعد 5 محاولات حتى الرمز الصحيح لا يعمل');
@@ -383,7 +383,7 @@ assert.equal((await x('/reset-code','POST',{email:'lock1@t.sa',code:'777731'})).
 test('الرموز الجديدة 6 أرقام، و10 محاولات خاطئة في اليوم تقفل الاستعادة حتى مع رموز جديدة',async()=>{
 const c=await cl();await c('/register','POST',{name:'حد يومي',email:'day1@t.sa',password:'12345678',terms:1,age:1,phone:ph()});
 const uid=(await c('/me')).j.user.id;await c('/logout','POST');
-const x=cl();const setCode=(cd)=>{const d=new DatabaseSync(DBF);d.prepare("INSERT OR REPLACE INTO reset_codes(user_id,code_hash,expires_at,attempts) VALUES(?,?,datetime('now','+10 minutes'),0)").run(uid,macFor(DBF,cd+':'+uid));d.close()};
+const x=cl();const setCode=(cd)=>{const d=new DatabaseSync(DBF);d.prepare("INSERT OR REPLACE INTO reset_codes(user_id,code_hash,expires_at,attempts) VALUES(?,?,datetime('now','+10 minutes'),0)").run(uid,macFor(cd+':'+uid));d.close()};
 for(let i=0;i<10;i++){setCode('246810');assert.equal((await x('/reset-code','POST',{email:'day1@t.sa',code:'111111'})).s,400)}
 setCode('246810');assert.equal((await x('/reset-code','POST',{email:'day1@t.sa',code:'246810'})).s,429,'بعد 10 أخطاء في اليوم حتى الرمز الصحيح يُرفض');
 {const d=new DatabaseSync(DBF);d.prepare('DELETE FROM reset_codes WHERE user_id=?').run(uid);d.close()}
@@ -404,7 +404,7 @@ test('تفعيل البريد بالرمز: الرمز الصحيح يفعّل،
 const c=await cl();await c('/register','POST',{name:'تفعيل بالرمز',email:'vc1@t.sa',password:'12345678',terms:1,age:1,phone:ph()});
 const uid=(await c('/me')).j.user.id;const sh=s=>createHash('sha256').update(s).digest('hex');
 const db=new DatabaseSync(DBF);db.prepare('UPDATE users SET email_verified=0 WHERE id=?').run(uid);
-db.prepare("INSERT OR REPLACE INTO verify_codes(user_id,code_hash,expires_at,attempts) VALUES(?,?,datetime('now','+10 minutes'),0)").run(uid,macFor(DBF,'314159:'+uid));db.close();
+db.prepare("INSERT OR REPLACE INTO verify_codes(user_id,code_hash,expires_at,attempts) VALUES(?,?,datetime('now','+10 minutes'),0)").run(uid,macFor('314159:'+uid));db.close();
 for(let i=0;i<5;i++)assert.equal((await c('/verify-code','POST',{code:'000000'})).s,400);
 assert.equal((await c('/verify-code','POST',{code:'314159'})).s,400,'بعد 5 محاولات يُقفل');
 const db2=new DatabaseSync(DBF);db2.prepare("UPDATE verify_codes SET attempts=0 WHERE user_id=?").run(uid);db2.close();

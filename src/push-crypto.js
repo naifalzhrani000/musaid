@@ -40,10 +40,22 @@ export function encryptPayload(p256dh, authSecret, plaintext) {
   return Buffer.concat([salt, rs, Buffer.from([asPublic.length]), asPublic, enc]);
 }
 
+// خدمات الإشعارات المعروفة فقط، حتى لا يُجبَر الخادم على طلب عناوين داخلية أو عشوائية. لإضافة خدمة: PUSH_ALLOWED_HOSTS
+// jmt17.google.com عنوان FCM الأحدث في كروم أندرويد
+const PUSH_HOSTS = ['fcm.googleapis.com', 'jmt17.google.com', 'push.services.mozilla.com', 'push.apple.com', 'notify.windows.com'];
+export function pushEndpointOk(ep) {
+  let u;
+  try { u = new URL(String(ep)); } catch { return false; }
+  if (u.protocol !== 'https:' || u.username || u.password || u.port) return false;
+  const extra = String(process.env.PUSH_ALLOWED_HOSTS || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+  return [...PUSH_HOSTS, ...extra].some(h => u.hostname === h || u.hostname.endsWith('.' + h));
+}
+
 export async function sendWebPush(sub, plaintext, cfg) {
-  if (!/^https:\/\//.test(sub.endpoint)) throw new Error('endpoint غير آمن');
+  if (!pushEndpointOk(sub.endpoint)) throw new Error('endpoint غير مسموح');
   return fetch(sub.endpoint, {
     method: 'POST',
+    redirect: 'error',
     signal: AbortSignal.timeout(+process.env.EXT_TIMEOUT_MS || 8000),
     headers: {
       Authorization: vapidHeader(sub.endpoint, cfg),
