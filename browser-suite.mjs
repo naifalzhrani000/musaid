@@ -19,14 +19,18 @@ try{
   if(!ready)throw Error('server did not become ready');
   browser=await chromium.launch({headless:true});
   const context=await browser.newContext({viewport:{width:390,height:844}});
+  // المواقع الخارجية (ختم التوثيق ودخول Google) لا تُطلب أثناء الاختبار، وعدّاد الزوار طلب keepalive لا يراه Playwright مكتملًا فلا تهدأ الشبكة
+  await context.route(u=>u.origin!==base||u.pathname==='/api/visit',r=>r.fulfill({status:200,contentType:'application/javascript',body:''}));
   const page=await context.newPage();
-  page.on('pageerror',e=>errors.push('pageerror: '+e.message));
+  page.on('pageerror',e=>errors.push('pageerror: '+(e.stack||e.message).slice(0,300)));
   page.on('console',m=>{if(m.type()==='error'&&!m.text().includes('403 (Forbidden)'))errors.push('console: '+m.text())});
   page.on('response',r=>{if(r.status()>=400&&r.url().includes('/api/')){if(r.status()===403&&r.url().includes('/api/helper/platform-invoices'))expectedDenials.push(r.url());else errors.push(`HTTP ${r.status()} ${r.url()}`)}});
   await page.goto(base,{waitUntil:'networkidle'});
+  // بعد المهلة القصيرة ننتظر ظهور محتوى الصفحة، فلا تُحسب صفحة بطيئة صفحةً فارغة
+  const settle=async()=>{await page.waitForTimeout(450);await page.waitForFunction(()=>document.querySelector('#app')?.innerText.trim(),null,{timeout:8000}).catch(()=>{})};
   const publicRoutes=['#/about','#/contact','#/faq','#/complaints','#/terms','#/privacy','#/login','#/register','#/forgot'];
   for(const route of publicRoutes){
-    await page.evaluate(h=>location.hash=h,route);await page.waitForTimeout(450);
+    await page.evaluate(h=>location.hash=h,route);await settle();
     const state=await page.locator('#app').innerText().catch(()=>'' );
     results.push({route,rendered:state.trim().length>0,heading:(await page.locator('#app h1,#app h2,#app h3').first().textContent().catch(()=>''))?.trim()||''});
   }
@@ -43,6 +47,7 @@ try{
   await page.goto(base+'/#/register',{waitUntil:'networkidle'});
   await page.locator('input[name=name]').fill('مدير الاختبار');
   await page.locator('input[name=phone]').fill('0500001234');
+  await page.locator('select[name=city]').selectOption('الدمام');
   await page.locator('input[name=email]').fill('owner@t.sa');
   await page.locator('input[name=password]').fill('TestPass123!');
   await page.locator('input[name=confirm]').fill('TestPass123!');
@@ -59,20 +64,23 @@ try{
   const tabs=await page.locator('#mgNav .mg-tab[data-t]').all();
   if(tabs.length<20)throw Error(`Only ${tabs.length} admin tabs loaded`);
   for(const tab of tabs){
-    const label=(await tab.innerText()).trim();await tab.click();
-    if(label==='النقاط')await page.waitForSelector('#ptl',{timeout:10000});else await page.waitForTimeout(label==='المتابعة'?2000:600);
+    const label=(await tab.innerText()).trim(),key=await tab.getAttribute('data-t');await tab.click();
+    // القسم المطلوب صار هو المحدد في القائمة، وانتهى تحميله
+    await page.waitForFunction(k=>document.querySelector('#mgNav .mg-tab.on')?.dataset.t===k&&!document.querySelector('#mgBody .skel')&&document.querySelector('#mgBody').innerText.trim(),key,{timeout:10000}).catch(()=>{});
     results.push({adminTab:label,loaded:(await page.locator('#mgBody').innerText().catch(()=>'' )).trim().length>0});
   }
   for(const route of ['#/profile','#/settings','#/wallet','#/profile/data','#/profile/password','#/profile/specs','#/chats','#/notifs','#/delete-account','#/insights','#/platform-dues']){
-    await page.evaluate(h=>location.hash=h,route);await page.waitForTimeout(450);
+    await page.evaluate(h=>location.hash=h,route);await settle();
     results.push({userRoute:route,rendered:(await page.locator('#app').innerText().catch(()=>'' )).trim().length>0});
+    // صفحة التخصصات تفتح نافذة ترحيب لمن ليس مقدم خدمة، فتُغلق كما يغلقها المستخدم
+    if(await page.locator('.earn-ov').count())await page.locator('.earn-ov .earn-no').click();
   }
   await page.setViewportSize({width:390,height:844});
   await page.evaluate(()=>location.hash='#/manage');await page.waitForSelector('#mgBurger',{timeout:10000});
   await page.locator('#mgBurger').click();
-  results.push({interaction:'Admin mobile navigation open',passed:await page.locator('#mgNav.open').count()===1});
+  results.push({interaction:'Admin mobile navigation open',passed:await page.locator('.mg-shell.open').count()===1});
   await page.locator('#mgScrim').click({position:{x:20,y:400}});
-  results.push({interaction:'Admin mobile navigation close',passed:await page.locator('#mgNav.open').count()===0});
+  results.push({interaction:'Admin mobile navigation close',passed:await page.locator('.mg-shell.open').count()===0});
   for(const width of [390,768,1365]){
     await page.setViewportSize({width,height:900});await page.goto(base,{waitUntil:'networkidle'});
     const m=await page.evaluate(()=>({width:innerWidth,doc:document.documentElement.scrollWidth,body:document.body.scrollWidth}));
