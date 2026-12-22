@@ -4,6 +4,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import {SKILL_SEED, ASSIST_CITIES, CANCEL_REASONS} from '../../data.js';
+import {platformInvoices} from '../invoices.js';
 const TASK_FEE_PCT=10; // عمولة المنصة من شغل اليد
 import {sseOpen, route, verified, notifyEmail, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, chatUnreadOf, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, PV, TERMS_VERSION, VERIFY_REQUIRED, cleanSections, hesc, issueVerify, own, pledgeBody, resolveSkills, saveSections, saveSpecialties, sendMail, sha, ACT, applyPenalty, blocked, cleanSearch, hx, likeEsc, matchSections, msgMailAt, notifyMessageMail, stripAl, toksOf, hitOr429, helperOf, clientOf, ensureCommission, addCommission, syncCashHold, commissionPctFor, COMMISSION_PCT} from '../core.js';
 
@@ -128,7 +129,7 @@ run("UPDATE agreements SET amount=?,materials=?,total_amount=?,helper_net=?,disc
 notify(helperOf(a),`${u.name} طبّق كود خصم على رابط الدفع، الإجمالي الجديد ${totalA} ريال`,'#/direct/'+u.id,{mail:false});
 return{total:totalA,discount_amount:discAmt}}));
 
-route('GET','/helper/platform-invoices',c=>{const u=need(c);if(get('SELECT account_type FROM users WHERE id=?',u.id)?.account_type!=='helper')throw err(403,'للمساعدين فقط');return all('SELECT id,number,amount,status,issued_at,paid_at FROM platform_invoices WHERE helper_id=? ORDER BY id DESC',u.id)});
+route('GET','/helper/platform-invoices',c=>{const u=need(c);if(get('SELECT account_type FROM users WHERE id=?',u.id)?.account_type!=='helper')throw err(403,'للمساعدين فقط');return platformInvoices('p.helper_id=?',u.id).map(({helper,note,...p})=>p)});
 route('GET','/helper/reviews',c=>{const u=need(c);if(get('SELECT account_type FROM users WHERE id=?',u.id)?.account_type!=='helper')throw err(403,'للمساعدين فقط');const a=get('SELECT ROUND(AVG(stars),1) avg,COUNT(*) n FROM ratings WHERE ratee_id=? AND hidden=0',u.id);return{avg:a.avg,count:a.n,reviews:all('SELECT r.stars,r.comment,r.created_at,rv.name rater FROM ratings r JOIN users rv ON rv.id=r.rater_id WHERE r.ratee_id=? AND r.hidden=0 ORDER BY r.id DESC LIMIT 50',u.id)}});
 route('POST','/agreements/(\\d+)/rate',c=>{const u=need(c),id=+c.p[0];const g=get('SELECT * FROM agreements WHERE id=?',id);if(!g||![g.a_id,g.b_id].includes(u.id))throw err(404,'الاتفاق غير موجود');if(g.status!=='completed')throw err(400,'التقييم يكون بعد اكتمال الاتفاق');const ratee=g.a_id===u.id?g.b_id:g.a_id;const stars=Number(c.b.stars);if(!Number.isInteger(stars)||stars<1||stars>5)throw err(400,'التقييم من 1 إلى 5');const comment=str(c.b.comment||'',0,500,'التعليق');if(get('SELECT 1 x FROM ratings WHERE agreement_id=? AND rater_id=?',id,u.id))throw err(409,'قيّمت هذا الاتفاق من قبل');run('INSERT INTO ratings(agreement_id,rater_id,ratee_id,stars,comment) VALUES(?,?,?,?,?)',id,u.id,ratee,stars,comment||null);return{ok:1}});
 

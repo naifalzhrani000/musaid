@@ -1,4 +1,5 @@
 import {cityGate, cityMatch, openCityOf, guardAdmin, ownerOnly} from '../core.js';
+import {platformInvoices} from '../invoices.js';
 import {DatabaseSync as DBX} from 'node:sqlite';
 import os from 'node:os';
 import path from 'node:path';
@@ -43,7 +44,7 @@ route('POST','/admin/expenses',c=>{const a=adm(c),title=str(c.b.title,3,120,'ا�
 route('GET','/admin/users/(\\d+)/activity',c=>{adm(c);const id=+c.p[0],u=get('SELECT id,name,email,city,role,active,flagged FROM users WHERE id=?',id);if(!u)throw err(404,'المستخدم غير موجود');
 return{user:u,agreements:get('SELECT COUNT(*) n FROM agreements WHERE a_id=? OR b_id=?',id,id).n,cancels:get('SELECT COUNT(*) n FROM agreement_cancellations WHERE by_id=?',id).n,cancels30:get("SELECT COUNT(*) n FROM agreement_cancellations WHERE by_id=? AND created_at>datetime('now','-30 days')",id).n,reports_against:get("SELECT COUNT(*) n FROM reports WHERE type='user' AND target_id=?",id).n,reports_by:get('SELECT COUNT(*) n FROM reports WHERE reporter_id=?',id).n,rating:get('SELECT ROUND(AVG(stars),1) a,COUNT(*) n FROM ratings WHERE ratee_id=? AND hidden=0',id),pledged:!!get('SELECT 1 x FROM pledges WHERE user_id=?',id)}});
 
-route('GET','/admin/agreement-commissions',c=>{can(c,'finance');return all("SELECT ac.id,ac.amount,ac.status,ac.created_at,u.name helper,a.description FROM agreement_commissions ac JOIN users u ON u.id=ac.helper_id JOIN agreements a ON a.id=ac.agreement_id WHERE ac.status='due' ORDER BY ac.id DESC LIMIT 200")});
+route('GET','/admin/agreement-commissions',c=>{can(c,'finance');return all("SELECT ac.id,ac.amount,ac.status,ac.created_at,u.name helper,a.description FROM agreement_commissions ac JOIN users u ON u.id=ac.helper_id JOIN agreements a ON a.id=ac.agreement_id WHERE ac.status IN ('due','refund_due') ORDER BY ac.status='due',ac.id DESC LIMIT 200")});
 route('GET','/admin/failed-searches',c=>{adm(c);return all("SELECT f.text,f.reason,f.city,f.category_id,c.name category,COUNT(*) n,MAX(f.at) last FROM failed_searches f LEFT JOIN skill_categories c ON c.id=f.category_id GROUP BY f.text,f.reason,f.city,f.category_id ORDER BY n DESC,last DESC LIMIT 100")});
 route('POST','/admin/sections/(\\d+)/keywords',c=>{const a=adm(c),cat=get('SELECT id,name FROM skill_categories WHERE id=?',+c.p[0]);if(!cat)throw err(404,'القسم غير موجود');const kws=String(c.b.keywords||'').split(/[,،]/).map(normAr).filter(x=>x.length>=2&&x.length<=60).slice(0,15);if(!kws.length)throw err(400,'أدخل كلمة واحدة على الأقل');for(const k of kws)run('INSERT OR IGNORE INTO section_keywords(category_id,word) VALUES(?,?)',cat.id,k);audit(a.id,'section_keywords',`${cat.name}:${kws.join('،')}`);return{ok:1,added:kws}});
 route('GET','/admin/audit',c=>{adm(c);return all("SELECT a.id,a.action,a.detail,a.at,u.name admin FROM audit_log a LEFT JOIN users u ON u.id=a.admin_id ORDER BY a.id DESC LIMIT 200")});
@@ -108,7 +109,9 @@ route('POST','/admin/disputes/(\\d+)/review',c=>tx(()=>{const u=can(c,'support')
 const d=c.b.decision;if(!['completed','not_proven','partial'].includes(d))throw err(400,'قرار غير صالح');const final=d;
 run('UPDATE agreements SET dispute_review_by=?,dispute_final=?,dispute_decision=?,status=? WHERE id=?',u.id,final==='completed'?1:0,final,final==='completed'?'completed':'closed_disputed',id);
 if(final==='completed'){ensureCommission(id)}
-if(final==='completed'){run("UPDATE agreement_commissions SET status='due' WHERE agreement_id=? AND status='on_hold' AND amount>0",id)}else{run("UPDATE agreement_commissions SET status='refund_due' WHERE agreement_id=? AND status='paid'",id);run("UPDATE agreement_commissions SET status='void' WHERE agreement_id=? AND status IN ('due','on_hold')",id)}
+if(final==='completed'){run("UPDATE agreement_commissions SET status='due' WHERE agreement_id=? AND status='on_hold' AND amount>0",id)}else{run("UPDATE agreement_commissions SET status='refund_due' WHERE agreement_id=? AND status IN ('paid','settled')",id);run("UPDATE agreement_commissions SET status='void' WHERE agreement_id=? AND status IN ('due','on_hold')",id)}
+// قد يزول بالقرار سبب إيقاف المحل فيُرفع عنه، ولا يوقف القرار محلًا لم يكن موقوفًا
+if(get('SELECT cash_hold x FROM users WHERE id=?',helperOf(g))?.x)syncCashHold(helperOf(g));
 audit(u.id,'dispute_final',id+':'+final);return{ok:1,status:final==='completed'?'completed':'closed_disputed'}}));
 
 route('GET','/admin/city-coverage',c=>{adm(c);return ASSIST_CITIES.map(city=>{const cv=cityCoverage(city);const missing=all(`SELECT name FROM skill_categories WHERE mode!='online' AND id NOT IN (SELECT us.category_id FROM user_sections us JOIN users u ON u.id=us.user_id WHERE u.city=? AND u.account_type='helper' AND u.active=1 AND u.email_verified=1 AND u.flagged=0) ORDER BY sort,name`,city).map(r=>r.name);return{city,covered:cv.covered,total:cv.total,pct:Math.round(cv.pct*1000)/10,open:cityGate()?!!openCityOf(city):(cv.open||(JSON.parse(SET().opened_cities||'[]')).includes(city)),missing}}).sort((a,b)=>b.pct-a.pct)});
@@ -338,7 +341,7 @@ route('GET','/admin/export',c=>{
 });
 
 // ملف المستخدم للإدارة: بياناته، أقسامه، تقييماته، وطلباته
-route('GET','/admin/platform-invoices',c=>{adm(c);return all('SELECT p.id,p.number,p.amount,p.status,p.issued_at,p.paid_at,u.name helper FROM platform_invoices p JOIN users u ON u.id=p.helper_id ORDER BY p.id DESC LIMIT 200')});
+route('GET','/admin/platform-invoices',c=>{adm(c);return platformInvoices('p.id IN (SELECT id FROM platform_invoices ORDER BY id DESC LIMIT 200)')});
 route('POST','/admin/platform-invoices/(\\d+)/mark-paid',c=>tx(()=>{const a=adm(c),id=+c.p[0];const r=get('SELECT * FROM platform_invoices WHERE id=?',id);if(!r)throw err(404,'الفاتورة غير موجودة');if(r.status==='paid')throw err(400,'الفاتورة مسددة');
 const ids=JSON.parse(r.commission_ids||'[]').map(Number).filter(Boolean);if(ids.length)run(`UPDATE agreement_commissions SET status='settled',paid_at=datetime('now') WHERE status='due' AND helper_id=? AND id IN (${ids.map(()=>'?').join(',')})`,r.helper_id,...ids);
 run("UPDATE platform_invoices SET status='paid',paid_at=datetime('now'),paid_note=? WHERE id=?",String(c.b.note||'').trim().slice(0,200),id);
@@ -414,4 +417,4 @@ route('GET','/admin/reports/(\\d+)',c=>{
   return{...r,parties:m?{from_id:m.from_id,from_name:m.from_name,to_id:m.to_id,to_name:m.to_name}:null};
 });
 
-route('POST','/admin/helpers/(\\d+)/settle-dues',c=>tx(()=>{adm(c);const id=+c.p[0];if(!get('SELECT 1 x FROM users WHERE id=?',id))throw err(404,'المستخدم غير موجود');const r=run("UPDATE agreement_commissions SET status='settled',paid_at=datetime('now') WHERE helper_id=? AND status='due'",id);run("INSERT INTO audit_log(admin_id,action,detail) VALUES(NULL,?,?)",'settle_dues',id+':'+r.changes);if(r.changes)notify(id,'تم تسجيل سداد عمولاتك المستحقة لدى المنصة','#/profile');return{ok:1,settled:r.changes}}));
+route('POST','/admin/helpers/(\\d+)/settle-dues',c=>tx(()=>{const a=adm(c),id=+c.p[0];if(!get('SELECT 1 x FROM users WHERE id=?',id))throw err(404,'المستخدم غير موجود');const r=run("UPDATE agreement_commissions SET status='settled',paid_at=datetime('now') WHERE helper_id=? AND status='due'",id);audit(a.id,'settle_dues',id+':'+r.changes);syncCashHold(id);if(r.changes)notify(id,'تم تسجيل سداد عمولاتك المستحقة لدى المنصة','#/profile');return{ok:1,settled:r.changes}}));

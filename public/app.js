@@ -769,7 +769,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.c
 
 
 
-async function platformDuesPage(){const l=await api('/helper/platform-invoices');app.innerHTML=`<h2>مستحقات المنصة</h2><div class=panel>${l.length?l.map(x=>`<div class=row><span>${esc(x.number)}<br><small>${esc(x.issued_at||'')}</small></span><b>${Number(x.amount).toLocaleString('en-US')} ريال</b><small>${x.status==='paid'?'مسددة':'غير مسددة'}</small></div>`).join(''):'<div class=empty>لا توجد فواتير مستحقات.</div>'}</div>`}
+async function platformDuesPage(){const l=await api('/helper/platform-invoices');app.innerHTML=`<h2>مستحقات المنصة</h2><div class=panel>${l.length?l.map(x=>`<div class=row><span>${esc(x.number)}<br><small>${x.issued_at?esc(fmtDT(x.issued_at)):''}</small></span><b>${Number(x.amount).toLocaleString('en-US')} ريال</b><small>${{paid:'مسددة',void:'ملغاة',refunded:'مستردة'}[x.status]||'غير مسددة'}</small></div>`).join(''):'<div class=empty>لا توجد فواتير مستحقات.</div>'}</div>`}
 
 async function profileWithRevs(){location.hash='#/profile/data'}
 
