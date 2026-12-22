@@ -1,5 +1,5 @@
 import {test,before,after} from 'node:test';import assert from 'node:assert/strict';import {spawn} from 'node:child_process';
-process.env.APP_SECRET='test-app-secret'; // ترثه كل الخوادم التي يشغّلها هذا الملف، فالمفتاح لا يُحفظ في القاعدة
+process.env.APP_SECRET='test-app-secret';process.env.PUSH_ALLOWED_HOSTS='push.example'; // ترثه كل الخوادم التي يشغّلها هذا الملف، فالمفتاح لا يُحفظ في القاعدة
 const macFor=s=>createHmac('sha256',process.env.APP_SECRET).update(s).digest('hex');
 import {DatabaseSync} from 'node:sqlite';
 import {createHash,createHmac} from 'node:crypto';

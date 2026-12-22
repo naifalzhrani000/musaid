@@ -10,8 +10,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 const PORT=+process.env.PORT||3000,ADMINS=new Set((process.env.ADMIN_EMAIL||'').split(/[\s,;،]+/).map(s=>s.trim().toLowerCase()).filter(Boolean)),ADMIN=[...ADMINS][0]||'';
 const DB_PATH=(()=>{const p=process.env.DB_FILE||'data.db';const d=path.dirname(path.resolve(p));if(fs.existsSync(d))return p;console.warn('تحذير: مجلد DB_FILE غير موجود ('+d+')، تم استخدام data.db داخل التطبيق مؤقتًا');return 'data.db'})(),RESTORE_PENDING=DB_PATH+'.restore';
-if(fs.existsSync(RESTORE_PENDING)){for(const x of [DB_PATH+'-wal',DB_PATH+'-shm'])if(fs.existsSync(x))fs.unlinkSync(x);fs.renameSync(RESTORE_PENDING,DB_PATH);console.log('restore: تم تطبيق الاستعادة من نسخة احتياطية')}
+let RESTORED=false;if(fs.existsSync(RESTORE_PENDING)){for(const x of [DB_PATH+'-wal',DB_PATH+'-shm'])if(fs.existsSync(x))fs.unlinkSync(x);fs.renameSync(RESTORE_PENDING,DB_PATH);RESTORED=true;console.log('restore: تم تطبيق الاستعادة من نسخة احتياطية')}
 const db=new DatabaseSync(DB_PATH);
+// بعد الاستعادة تُلغى كل الجلسات والرموز المؤقتة، حتى لا تعود جلسة أُلغيت بعد تاريخ النسخة. الكل يسجّل الدخول من جديد
+if(RESTORED){for(const t of ['sessions','password_resets','verify_tokens','reset_codes','verify_codes'])try{db.exec('DELETE FROM '+t)}catch{}console.log('restore: أُلغيت الجلسات والرموز المؤقتة')}
 // كاش للاستعلامات المحضّرة: كل نص SQL يُحضَّر مرة واحدة فقط بدل كل طلب (يغطي كل من يستدعي db.prepare مباشرة)
 {const rawPrepare=db.prepare.bind(db),cache=new Map();db.prepare=sql=>{let s=cache.get(sql);if(s)return s;s=rawPrepare(sql);if(cache.size>=500)cache.clear();cache.set(sql,s);return s}}
 // إعدادات الأداء: synchronous=NORMAL آمن مع WAL (لا تلف في القاعدة، وأسوأ حالة فقدان آخر عمليات عند انقطاع كهرباء الجهاز نفسه). للإبقاء على FULL اضبط DB_SYNCHRONOUS=FULL

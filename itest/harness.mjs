@@ -11,7 +11,7 @@ export const mk=(port)=>{
   writeFileSync(MODE,'ok');writeFileSync(LOG,'');
   const B='http://localhost:'+port;let srv,out='';
   const start=async(extra={})=>{
-    srv=spawn('node',['--import',pathToFileURL(join(ROOT,'itest/fx.mjs')).href,'server.js'],{cwd:ROOT,env:{...process.env,PORT:port,DB_FILE:DB,FX_MODE:MODE,FX_LOG:LOG,RESEND_API_KEY:'k',APP_URL:'http://x.test',ADMIN_EMAIL:'admin@t.sa',REGISTER_PER_HOUR:'1000',ASSISTANT_PER_HOUR:'5000',...extra},stdio:['ignore','pipe','pipe']});
+    srv=spawn('node',['--import',pathToFileURL(join(ROOT,'itest/fx.mjs')).href,'server.js'],{cwd:ROOT,env:{...process.env,PORT:port,DB_FILE:DB,FX_MODE:MODE,FX_LOG:LOG,RESEND_API_KEY:'k',APP_URL:'http://x.test',ADMIN_EMAIL:'admin@t.sa',REGISTER_PER_HOUR:'1000',ASSISTANT_PER_HOUR:'5000',PUSH_ALLOWED_HOSTS:'push.test',...extra},stdio:['ignore','pipe','pipe']});
     srv.stdout.on('data',d=>out+=d);srv.stderr.on('data',d=>out+=d);
     for(let i=0;i<300;i++){if(srv.exitCode!==null)throw new Error('server exited '+srv.exitCode+': '+out);try{if((await fetch(B+'/healthz',{signal:AbortSignal.timeout(1000)})).ok)return}catch{}await new Promise(r=>setTimeout(r,200))}
     throw new Error('server did not start: '+out);

@@ -62,7 +62,11 @@ route('POST','/admin/skills/(\\d+)/keywords',c=>{const a=adm(c),s=get('SELECT id
 
 const RESTORE_PREVIEW=DB_PATH+'.preview';
 const restoreBackupDir=process.env.BACKUP_DIR||path.join(path.dirname(path.resolve(DB_PATH)),'backups');
-const readSqliteFile=(file)=>{const d=new DBX(file);try{const t=new Set(d.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(x=>x.name));if(!t.has('users')||!t.has('agreements')||!t.has('skill_categories'))throw err(400,'الملف ليس نسخة صالحة من قاعدة المنصة');const c=n=>d.prepare('SELECT COUNT(*) n FROM '+n).get().n;return{users:c('users'),agreements:c('agreements')}}finally{d.close()}};
+// يُقبل ملف الاستعادة إذا كان سليمًا وكامل الجداول الأساسية، وفيه حساب مدير يدخل به بعدها
+const readSqliteFile=(file)=>{let d;try{d=new DBX(file);const ic=d.prepare('PRAGMA integrity_check').all();if(ic.length!==1||Object.values(ic[0])[0]!=='ok')throw err(400,'الملف تالف: فشل فحص سلامة قاعدة البيانات');
+const t=new Set(d.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(x=>x.name));if(['users','agreements','skill_categories','settings','sessions','audit_log'].some(x=>!t.has(x)))throw err(400,'الملف ليس نسخة صالحة من قاعدة المنصة');
+if(!d.prepare("SELECT 1 x FROM users WHERE active=1 AND (role='admin' OR lower(email)=?) LIMIT 1").get(ADMIN))throw err(400,'النسخة لا تحتوي على حساب مدير، ولن تتمكن من الدخول بعد الاستعادة');
+const c=n=>d.prepare('SELECT COUNT(*) n FROM '+n).get().n;return{users:c('users'),agreements:c('agreements')}}catch(e){throw e?.s?e:err(400,'الملف تالف أو غير قابل للقراءة')}finally{d?.close()}};
 route('POST','/admin/restore/preview',c=>{const a=ownerOnly(c);const b64=String(c.b.data||'');if(!b64)throw err(400,'اختر ملف النسخة أولًا');const buf=Buffer.from(b64,'base64');if(buf.length<100||buf.subarray(0,15).toString('latin1')!=='SQLite format 3')throw err(400,'الملف ليس قاعدة بيانات SQLite');
 fs.writeFileSync(RESTORE_PREVIEW,buf);try{const counts=readSqliteFile(RESTORE_PREVIEW);audit(a.id,'restore_preview',`${buf.length} bytes`);return{ok:1,counts}}catch(e){try{fs.unlinkSync(RESTORE_PREVIEW)}catch{}throw e}});
 route('POST','/admin/restore/cancel',c=>{ownerOnly(c);try{fs.unlinkSync(RESTORE_PREVIEW)}catch{}try{fs.unlinkSync(RESTORE_PENDING)}catch{}return{ok:1}});
