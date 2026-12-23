@@ -172,7 +172,8 @@ const name=str(c.b.name,2,60,'الاسم'),email=str(c.b.email,5,120,'البري
 if(!/^[^\s@<>"'`]+@[^\s@<>"'`]+\.[^\s@<>"'`]+$/.test(email))throw err(400,'البريد الإلكتروني غير صالح');
 run('INSERT INTO contact_messages(name,email,body) VALUES(?,?,?)',name,email,body);
 for(const a of all("SELECT id FROM users WHERE role='admin' AND active=1"))notify(a.id,`رسالة جديدة في «تواصل معنا» من ${name}`,'#/manage/contact',{mail:false});
-const s=SET();if(s.support_email&&rateOk('contact-mail',60))sendMail(s.support_email,'رسالة جديدة من نموذج التواصل - مُصلح',`<div dir="rtl"><p>من: ${hx(name)} (${hx(email)})</p><p>${hx(body)}</p></div>`).catch(()=>{});
+// زر الرد يذهب إلى الزائر. البريد غريب الشكل يبقى في النص فقط، فقد يرفض المزود الرسالة كلها بسببه
+const s=SET();if(s.support_email&&rateOk('contact-mail',60))sendMail(s.support_email,'رسالة جديدة من نموذج التواصل - مُصلح',`<div dir="rtl"><p>من: ${hx(name)} (${hx(email)})</p><p>${hx(body)}</p></div>`,/^[\w+-]+(\.[\w+-]+)*@([a-z0-9-]+\.)+[a-z]{2,}$/.test(email)?email:undefined).catch(()=>{});
 return{ok:1}});
 
 route('POST','/me/helper-type-request',c=>{const u=need(c);if(u.account_type!=='helper')throw err(400,'للمساعدين فقط');const ht=c.b.helper_type;if(!['establishment','company'].includes(ht))throw err(400,'نوع غير صالح');if(ht===u.helper_type)throw err(400,'هذا هو نوعك الحالي');run('UPDATE users SET helper_type_request=? WHERE id=?',ht,u.id);return{ok:1,pending:ht}});

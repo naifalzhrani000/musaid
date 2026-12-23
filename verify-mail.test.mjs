@@ -10,7 +10,7 @@ import {waitForHealth} from './itest/wait-ready.mjs';
 
 const PORT = 3986, B = `http://localhost:${PORT}`, PASS = 'Sahih-Pass-1';
 const DBF = join(tmpdir(), 'vmail' + Date.now() + '.db'), MAILS = DBF + '.mails';
-const hook = 'data:text/javascript,' + encodeURIComponent(`import{appendFileSync}from'node:fs';globalThis.fetch=async(u,o)=>{const b=JSON.parse(o.body);appendFileSync(${JSON.stringify(MAILS)},JSON.stringify({to:b.to[0],subject:b.subject,text:b.text})+'\\n');return new Response('{}',{status:200})}`);
+const hook = 'data:text/javascript,' + encodeURIComponent(`import{appendFileSync}from'node:fs';globalThis.fetch=async(u,o)=>{const b=JSON.parse(o.body);appendFileSync(${JSON.stringify(MAILS)},JSON.stringify({to:b.to[0],subject:b.subject,text:b.text,reply_to:b.reply_to})+'\\n');return new Response('{}',{status:200})}`);
 let srv, db, seq = 0;
 const mails = to => existsSync(MAILS) ? readFileSync(MAILS, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(m => m.to === to) : [];
 const until = async f => { for (let i = 0; i < 100; i++) { const v = f(); if (v) return v; await new Promise(r => setTimeout(r, 30)); } return f(); };
@@ -67,4 +67,15 @@ test('خطأ شائع في نطاق البريد يُرفض مع اقتراح ا
   for (const good of ['b1@gmail.com', 'b2@icloud.com', 'b3@hotmail.com', 'b4@yahoo.co.uk', 'b5@company.sa']) assert.equal((await join1(good)).r.s, 200, good);
   const {c} = await join1('b6@gmail.com');
   assert.equal((await c('/me/email', 'POST', {email: 'b7@gnail.com', password: PASS})).s, 400);
+});
+
+test('رسالة «تواصل معنا» تصل إلى بريد الدعم، وزر الرد فيها يذهب إلى الزائر', async () => {
+  db.prepare("INSERT INTO settings VALUES('support_email','support@v.sa') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run();
+  const write = async email => assert.equal((await client()('/contact', 'POST', {name: 'زائر', email, body: 'رسالة تجربة طويلة'})).s, 200);
+  await write('visitor@v.sa'); await write('a..b@v.sa');
+  const got = await until(() => { const l = mails('support@v.sa'); return l.length === 2 && l; });
+  assert.equal(got.find(m => m.text.includes('visitor@v.sa')).reply_to, 'visitor@v.sa');
+  assert.equal(got.find(m => m.text.includes('a..b@v.sa')).reply_to, undefined, 'بريد غير سليم لا يعطّل وصول الرسالة');
+  await join1('plain@v.sa'); await codeOf('plain@v.sa');
+  assert.equal(mails('plain@v.sa')[0].reply_to, undefined, 'رسائل الموقع الأخرى كما كانت');
 });
