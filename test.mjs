@@ -58,7 +58,7 @@ assert.ok((await adm('/admin/broadcast','POST',{text:'صيانة مجدولة ا
 
 test('المساعد الذكي: البحث بالمهارات المعتمدة فقط',async()=>{
 const anon=await cl();
-assert.equal((await anon('/assistant','POST',{message:'أبي كهربائي يصلح قاطع'})).j.needLogin,1);
+assert.equal((await anon('/assistant','POST',{message:'أبي كهربائي يصلح قاطع'})).j.category,'كهرباء','البحث متاح للزائر بلا حساب');
 const u=await cl();await u('/register','POST',{name:'باحث المساعد',email:'ai@t.sa',password:'12345678',terms:1,age:1,phone:ph()}); await u('/profile','POST',{name:'باحث المساعد',phone:ph()}); await vfy(u);
 const none=(await u('/assistant','POST',{message:'أبي طباخ يجهز لي عشاء'})).j;
 assert.equal(none.category,undefined,'لا تخصص مطابق لعبارة الطبخ');assert.ok(Array.isArray(none.providers));
@@ -66,6 +66,27 @@ const r=(await u('/assistant','POST',{message:'أبي كهربائي يصلح ق
 assert.equal(r.category,'كهرباء');assert.ok(r.reply.length>5);
 const unk=(await u('/assistant','POST',{message:'كيف الطقس اليوم؟'})).j;assert.equal(unk.category,undefined);
 assert.equal((await u('/assistant','POST',{message:'مر'})).s,400);
+});
+test('الزائر: يرى المحلات بلا حساب، ويراسل 3 محلات قبل تأكيد بريده، والباقي بعد التأكيد',async()=>{
+const cat=(await cl()('/skills')).j.categories.find(x=>x.name==='سباكة').id,shops=[];
+for(const e of ['gs1','gs2','gs3','gs4']){const h=await reg(e);assert.equal((await h('/me/account-type','POST',{type:'helper',helper_type:'establishment',category_ids:[cat]})).s,200);shops.push({h,id:(await h('/me')).j.user.id})}
+const guest=(await cl()('/assistant','POST',{message:'أبي سباك يصلح تسريب مياه'})).j,card=guest.providers.find(p=>p.id===shops[0].id);
+assert.ok(card,'المحل يظهر للزائر');assert.equal(guest.needLogin,undefined);assert.equal(card.km,null);
+assert.deepEqual(Object.keys(card).sort(),['avatar','avg','city','done','id','km','likes','name','rcount','review'],'لا جوال ولا بريد ولا إحداثيات في بطاقة الزائر');
+assert.equal((await cl()('/direct/'+shops[0].id,'POST',{body:'بلا حساب'})).s,401,'المراسلة تحتاج حسابًا');
+const c=cl();assert.equal((await c('/register','POST',{name:'عميل الإعلان',email:'ad@t.sa',password:'12345678',terms:1,age:1,phone:ph()})).s,200);
+const say=(i,body='عندي تسريب مياه')=>c('/direct/'+shops[i].id,'POST',{body});
+for(const i of [0,1,2])assert.equal((await say(i)).s,200,'المحل '+(i+1)+' قبل تأكيد البريد');
+assert.equal((await say(3)).s,403,'المحل الرابع بعد تأكيد البريد');assert.equal((await say(0,'هل أنت متاح؟')).s,200,'المحادثة المفتوحة تستمر');
+assert.equal((await c('/direct/'+shops[0].id+'/booking','POST',{slot:'2027-01-01T10:00'})).s,403,'الموعد بعد التأكيد');
+const cid=(await c('/me')).j.user.id,note=async()=>(await c('/notifications')).j;
+assert.equal((await shops[0].h('/direct/'+cid,'POST',{body:'أجيك اليوم'})).s,200);assert.doesNotMatch(JSON.stringify(await note()),/طلب جديد من عميل/,'رد المحل لا يصل العميل على أنه طلب جديد');assert.match(JSON.stringify(await note()),/رسالة جديدة من/);
+const off=await shops[0].h('/direct/'+cid+'/agreements','POST',{amount:150,description:'إصلاح تسريب'});assert.equal(off.s,200);assert.equal((await c('/agreements/'+off.j.id+'/approve','POST')).s,403,'الموافقة على الاتفاق بعد التأكيد');
+{const d=new DatabaseSync(DBF);d.prepare("UPDATE agreements SET status='completed' WHERE id=?").run(off.j.id);d.close()}
+assert.equal((await c('/agreements/'+off.j.id+'/rate','POST',{stars:5})).s,403,'التقييم بعد التأكيد');
+await vfy(c);assert.equal((await say(3)).s,200);assert.equal((await c('/agreements/'+off.j.id+'/rate','POST',{stars:5})).s,200);
+{const d=new DatabaseSync(DBF);d.prepare('UPDATE users SET email_verified=0 WHERE id=?').run(shops[1].id);d.close()}
+assert.equal((await shops[1].h('/direct/'+cid,'POST',{body:'رد'})).s,403,'المحل لا يراسل قبل تأكيد بريده');assert.equal((await cl()('/assistant','POST',{message:'أبي سباك يصلح تسريب مياه'})).j.providers.some(p=>p.id===shops[1].id),false,'ولا يظهر للزائر');
 });
 test('الموقع والمسافة: حفظ موقع العميل، ترتيب بالأقرب، ولا تُكشف الإحداثيات',async()=>{
 const cats=(await (await cl())('/skills')).j.categories,el=cats.find(x=>x.name==='كهرباء');assert.ok(el);
@@ -1471,6 +1492,7 @@ assert.equal((await r('/direct/1','POST',{text:'مرحبا'})).s,403,'لا مر�
 assert.equal((await r('/profile','POST',{name:'مدينة ruh',city:'الرياض'})).s,200,'تعديل الحساب متاح');
 const d=mk();assert.equal((await reg(d,'dmm@t.sa','الدمام')).s,200);assert.equal((await d('/me')).j.city_status,'open');
 assert.notEqual((await d('/assistant','POST',{message:'أحتاج سباك'})).s,403,'الدمام مفتوحة');
+assert.match((await mk()('/assistant','POST',{message:'أحتاج سباك'})).j.reply,/الدمام/,'زائر لم يذكر مدينة: المدينة المفتوحة');assert.equal((await mk()('/assistant','POST',{message:'أحتاج سباك في الرياض'})).j.closedCity,true,'المدينة المغلقة مغلقة على الزائر أيضًا');
 const a=mk();await reg(a,'boss@t.sa','الرياض');{const x=new DatabaseSync(dbf);x.prepare("UPDATE users SET role='admin',email_verified=1 WHERE email='boss@t.sa'").run();x.close()}
 assert.equal((await a('/me')).j.city_status,'open','المشرف لا تُقفل عليه المدن');
 assert.equal((await a('/admin/cities/open','POST',{city:'الرياض'})).s,200);

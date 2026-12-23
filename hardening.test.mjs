@@ -131,9 +131,10 @@ test('المدينة لا يفتحها حساب لم يؤكد بريده، وي�
   await wait(200); assert.equal(told(), 1); assert.equal(mails(r.email), 1, 'بريد واحد لكل ساكن');
 });
 
-test('الرسائل والاقتراحات المتتالية تصل ببريد واحد، وغير المؤكد لا يراسل', async () => {
+test('الرسائل والاقتراحات المتتالية تصل ببريد واحد، وغير المؤكد يراسل 3 محلات فقط', async () => {
   const c = mk(), h = shop(), n = mk({verified: 0}); for (let i = 0; i < 6; i++) assert.equal((await say(c, h, 'رسالة ' + i)).s, 200); for (let i = 0; i < 4; i++) assert.equal((await call(c, `/direct/${h.id}/agreements`, 'POST', {amount: 10 + i, description: 'اقتراح'})).s, 200);
-  await wait(200); assert.equal(mails(h.email), 2, 'واحد للمحادثة وواحد للاقتراح'); assert.equal((await say(n, h)).s, 403); assert.equal((await call(n, '/report', 'POST', {type: 'user', id: h.id, reason: 'إزعاج'})).s, 403);
+  await wait(200); assert.equal(mails(h.email), 2, 'واحد للمحادثة وواحد للاقتراح'); const four = [h, shop(), shop(), shop()]; for (const [i, x] of four.entries()) assert.equal((await say(n, x)).s, i < 3 ? 200 : 403); for (let i = 0; i < 6; i++) await say(n, four[1]); await wait(200); assert.equal(mails(four[1].email), 1, 'غير المؤكد لا يُغرق المحل بالبريد'); assert.equal(mails(four[3].email), 0);
+  assert.equal((await say(mk({verified: 0, type: 'helper'}), n)).s, 403, 'المحل يراسل بعد تأكيد بريده'); assert.equal((await call(n, '/report', 'POST', {type: 'user', id: h.id, reason: 'إزعاج'})).s, 403);
   let last; for (let i = 0; i < 25; i++) last = await call(c, `/direct/${h.id}/agreements`, 'POST', {amount: 10, description: 'اقتراح'}); assert.equal(last.s, 429);
 });
 

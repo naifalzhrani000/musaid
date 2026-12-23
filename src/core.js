@@ -353,7 +353,7 @@ const msgMailAt=new Map();
 const mailGate=(key,ms=15*60e3)=>{const now=Date.now();if((msgMailAt.get(key)||0)>now)return false;if(msgMailAt.size>50000)for(const[k,t]of msgMailAt)if(t<=now||msgMailAt.size>40000)msgMailAt.delete(k);msgMailAt.set(key,now+ms);return true};
 // بريد الرسائل: مرة كل 15 دقيقة لكل محادثة
 const notifyMessageMail=(toId,from,first)=>{const u=get('SELECT name,email,notify_email FROM users WHERE id=?',toId);if(!u||!u.email||!u.notify_email||!mailGate('msg|'+toId+'|'+from.id)||!rateOk('mail|'+toId,MAIL_PER_HOUR))return;
-const base=(process.env.APP_URL||'').replace(/\/$/,'');sendMail(u.email,first?'طلب جديد من عميل - مُصلح':'رسالة جديدة من عميل - مُصلح',`<div dir="rtl"><p>أهلًا ${hx(u.name)}،</p><p>${first?`وصلك طلب جديد من العميل ${hx(from.name)} على منصة مُصلح.`:`وصلتك رسالة جديدة من ${hx(from.name)} على المنصة.`}</p><p><a href="${base}/#/direct/${from.id}">افتح المحادثة والرد</a></p><p style="color:#777;font-size:12px">لإيقاف هذه الرسائل عدّل إعدادات الإشعارات في حسابك.</p></div>`).catch(()=>{})};
+const base=(process.env.APP_URL||'').replace(/\/$/,'');sendMail(u.email,first?'طلب جديد من عميل - مُصلح':from.account_type==='helper'?'رسالة جديدة من المحل - مُصلح':'رسالة جديدة من عميل - مُصلح',`<div dir="rtl"><p>أهلًا ${hx(u.name)}،</p><p>${first?`وصلك طلب جديد من العميل ${hx(from.name)} على منصة مُصلح.`:`وصلتك رسالة جديدة من ${hx(from.name)} على المنصة.`}</p><p><a href="${base}/#/direct/${from.id}">افتح المحادثة والرد</a></p><p style="color:#777;font-size:12px">لإيقاف هذه الرسائل عدّل إعدادات الإشعارات في حسابك.</p></div>`).catch(()=>{})};
 
 const RATE=new Map();
 // رموز التحقق (تفعيل البريد واستعادة كلمة المرور): 6 أرقام، وحد يومي للمحاولات الخاطئة لكل حساب محفوظ في القاعدة (لا يُصفَّر بإعادة التشغيل)
