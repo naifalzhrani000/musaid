@@ -138,7 +138,7 @@ test('الشات المباشر للاستفسار: بدون ربط بالطلب
 const PNG4='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const a=await cl();
 await a('/register','POST',{name:'عميل استفسار',email:'inq1@t.sa',password:'12345678',terms:1,age:1,phone:ph()}); await a('/profile','POST',{name:'عميل استفسار',phone:ph()}); await vfy(a);const aid=(await a('/me')).j.user.id;
-const b=await cl();await b('/register','POST',{name:'مساعد استفسار',email:'inq2@t.sa',password:'12345678',terms:1,age:1,phone:ph()}); await b('/profile','POST',{name:'مساعد استفسار',phone:ph()}); await vfy(b);const bid=(await b('/me')).j.user.id;
+const b=await cl();await b('/register','POST',{name:'مساعد استفسار',email:'inq2@t.sa',password:'12345678',terms:1,age:1,phone:ph()}); await b('/profile','POST',{name:'مساعد استفسار',phone:ph()}); await vfy(b);await asHelper(b);const bid=(await b('/me')).j.user.id;
 const c3=await cl();await c3('/register','POST',{name:'غريب',email:'inq3@t.sa',password:'12345678',terms:1,age:1,phone:ph()}); await c3('/profile','POST',{name:'غريب',phone:ph()}); await vfy(c3);
 assert.equal((await a('/direct/'+bid,'POST',{body:'هل تقدر تنفذ الخدمة يوم الخميس؟'})).s,200);
 assert.equal((await b('/direct/'+aid,'POST',{body:'نعم، أقدر'})).s,200);
@@ -601,11 +601,11 @@ const admin=cl();await admin('/login','POST',{email:'admin@t.sa',password:'12345
 const store=await reg('visitstore');await asHelper(store);const sid=(await store('/me')).j.user.id;
 const b=(await admin('/admin/monitor')).j.activity;
 const visitor=await reg('visitor1');
-assert.equal((await visitor('/providers/'+sid)).s,200);assert.equal((await visitor('/providers/'+sid)).s,200);
+assert.equal((await visitor('/providers/'+sid)).s,200);assert.equal((await visitor('/providers/'+sid)).s,200,'تحديث الصفحة لا يُحسب زيارة ثانية');
 assert.equal((await cl()('/providers/'+sid)).s,200,'زائر بلا تسجيل');
 assert.equal((await store('/providers/'+sid)).s,200,'المالك يفتح متجره');
 const a=(await admin('/admin/monitor')).j.activity;
-assert.equal(a.store_visits_24h-b.store_visits_24h,3,'ثلاث زيارات فقط دون زيارة المالك');
+assert.equal(a.store_visits_24h-b.store_visits_24h,2,'زيارة لكل زائر، دون زيارة المالك ولا تكرار الزائر نفسه');
 assert.equal(a.store_visitors_24h-b.store_visitors_24h,2,'زائران مختلفان');
 assert.ok(a.store_visits_week>=a.store_visits_24h);
 });
@@ -1182,7 +1182,7 @@ assert.equal(ok.s,200,'يقبل 10 أرقام عربية');
 test('حذف الرسالة: صاحبها فقط، ويُحذف مرفقها من الخادم',async()=>{
 const PNG4='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const a=await cl();await a('/register','POST',{name:'عميل حذف',email:'del1@t.sa',password:'12345678',terms:1,age:1,phone:ph()});await a('/profile','POST',{name:'عميل حذف',phone:ph()});
-const b=await cl();await b('/register','POST',{name:'مساعد حذف',email:'del2@t.sa',password:'12345678',terms:1,age:1,phone:ph()});await b('/profile','POST',{name:'مساعد حذف',phone:ph()});
+const b=await cl();await b('/register','POST',{name:'مساعد حذف',email:'del2@t.sa',password:'12345678',terms:1,age:1,phone:ph()});await b('/profile','POST',{name:'مساعد حذف',phone:ph()});await vfy(a);await vfy(b);await asHelper(b);
 const bid=(await b('/me')).j.user.id;
 const att=(await a('/upload','POST',{data:'data:image/png;base64,'+PNG4})).j.id;
 assert.equal((await a('/direct/'+bid,'POST',{body:'',attachment_id:att})).s,200);
@@ -1195,7 +1195,7 @@ assert.notEqual((await fetch(B+'/api/files/'+att)).status,200,'المرفق حُ
 
 test('بصمة المحادثة /sig: تتغير مع الرسائل فقط، وتتطلب الدخول',async()=>{
 const a=await cl();await a('/register','POST',{name:'عميل بصمة',email:'sig1@t.sa',password:'12345678',terms:1,age:1,phone:ph()});
-const b=await cl();await b('/register','POST',{name:'مساعد بصمة',email:'sig2@t.sa',password:'12345678',terms:1,age:1,phone:ph()});
+const b=await cl();await b('/register','POST',{name:'مساعد بصمة',email:'sig2@t.sa',password:'12345678',terms:1,age:1,phone:ph()});await vfy(a);await vfy(b);await asHelper(b);
 const aid=(await a('/me')).j.user.id,bid=(await b('/me')).j.user.id;
 assert.equal((await cl()('/direct/'+bid+'/sig')).s,401,'يتطلب تسجيل الدخول');
 assert.equal((await a('/direct/'+aid+'/sig')).s,400,'لا بصمة مع النفس');
@@ -1330,7 +1330,7 @@ test('بدء المهمة المباشر بلا سعر: ملاحظات بالت�
  const h=cl();await h('/register','POST',{name:'مساعد مباشر',email:'dst2@t.sa',password:'12345678',terms:1,age:1,phone:ph(),city:'جدة',account_type:'helper',helper_type:'establishment',category_ids:[cat]});
  await h('/profile','POST',{name:'مساعد مباشر',phone:ph()});await vfy(h);
  const hid=(await h('/me')).j.user.id,cid=(await o('/me')).j.user.id;
- assert.equal((await h(`/direct/${cid}/start-task`,'POST')).s,400,'لا بدء قبل أن يراسل العميل');
+ assert.equal((await h(`/direct/${cid}/start-task`,'POST')).s,404,'لا يصل المساعد إلى عميل لم يراسله');
  await o(`/direct/${hid}`,'POST',{body:'السلام عليكم'});
  assert.equal((await o(`/direct/${hid}/start-task`,'POST')).s,403,'العميل لا يبدأ المهمة');
  const r=await h(`/direct/${cid}/start-task`,'POST');assert.equal(r.s,200);const id=r.j.id;
@@ -1384,7 +1384,7 @@ assert.ok(existsSync(bf),'المرفق منسوخ مع النسخة الاحتي
 
 test('SSE: الطرف الآخر يُبلَّغ فور وصول رسالة، وغير المسجّل يُرفض',async()=>{
 assert.equal((await fetch(B+'/api/stream')).status,401,'لا قناة بلا تسجيل دخول');
-const a=await reg('sse1'),b=await reg('sse2');const aid=(await a('/me')).j.user.id,bid=(await b('/me')).j.user.id;
+const a=await reg('sse1'),b=await reg('sse2');await asHelper(b);const aid=(await a('/me')).j.user.id,bid=(await b('/me')).j.user.id;
 const ck=(await fetch(B+'/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:'sse2@t.sa',password:'12345678'})})).headers.get('set-cookie').split(';')[0];
 const ac=new AbortController();const r=await fetch(B+'/api/stream',{headers:{cookie:ck},signal:ac.signal});
 assert.equal(r.status,200);assert.match(r.headers.get('content-type'),/text\/event-stream/);
@@ -1474,9 +1474,11 @@ const dbf=join(tmpdir(),'auto'+Date.now()+'.db');
 const p=spawn('node',['server.js'],{env:{...process.env,RESEND_API_KEY:'',REGISTER_PER_HOUR:'100',PORT:3990,DB_FILE:dbf,ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'x',LAUNCH_CITIES:'الدمام'},stdio:'ignore'});
 try{await waitForHealth(3990,p);
 const mk=()=>{let ck='';return async(pa,m='GET',b)=>{const r=await fetch('http://localhost:3990/api'+pa,{method:m,headers:{'content-type':'application/json',cookie:ck},body:b?JSON.stringify(b):undefined});ck=r.headers.get('set-cookie')?.split(';')[0]||ck;return{s:r.status,j:await r.json().catch(()=>({}))}}};
-const reg=(c,email,city)=>c('/register','POST',{name:'مدينة '+email,email,password:'12345678',terms:1,age:1,phone:ph(),city});
+const raw=(c,email,city)=>c('/register','POST',{name:'مدينة '+email,email,password:'12345678',terms:1,age:1,phone:ph(),city});
+const reg=async(c,email,city)=>{const r=await raw(c,email,city);const x=new DatabaseSync(dbf);x.exec('PRAGMA busy_timeout=5000');x.prepare('UPDATE users SET email_verified=1 WHERE email=?').run(email);x.close();return r};
 const cl=mk();await reg(cl,'jclient@t.sa','جدة');assert.equal((await cl('/me')).j.city_status,'soon','جدة مغلقة قبل أي مساعد');
 const h=mk();await reg(h,'jtech@t.sa','جدة');const cats=(await h('/skills')).j.categories;
+const fake=mk();await raw(fake,'fake@t.sa','جدة');assert.equal((await fake('/me/account-type','POST',{type:'helper',helper_type:'company',category_ids:[cats[0].id]})).j.opened_city,null,'حساب لم يؤكد بريده لا يفتح مدينة');
 const t=await h('/me/account-type','POST',{type:'helper',helper_type:'establishment',category_ids:[cats[0].id]});
 assert.equal(t.s,200);assert.equal(t.j.opened_city,'جدة','أول مساعد يفتح المدينة');
 assert.equal((await cl('/me')).j.city_status,'open','العميل يستقبل الخدمة فورًا');
@@ -1586,7 +1588,7 @@ const dbf=join(tmpdir(),'book'+Date.now()+'.db');
 const p=spawn('node',['server.js'],{env:{...process.env,RESEND_API_KEY:'',REGISTER_PER_HOUR:'100',PORT:3989,DB_FILE:dbf,ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'x',BOOKING_REMIND_MS:'300',LAUNCH_CITIES:''},stdio:'ignore'});
 try{await waitForHealth(3989,p);
 const mk=()=>{let ck='';return async(pa,m='GET',b)=>{const r=await fetch('http://localhost:3989/api'+pa,{method:m,headers:{'content-type':'application/json',cookie:ck},body:b?JSON.stringify(b):undefined});ck=r.headers.get('set-cookie')?.split(';')[0]||ck;return{s:r.status,j:await r.json().catch(()=>({}))}}};
-const reg=async(e)=>{const c=mk();await c('/register','POST',{name:'حجز '+e,email:e+'@t.sa',password:'12345678',terms:1,age:1,phone:ph(),city:'الدمام'});await c('/login','POST',{email:e+'@t.sa',password:'12345678'});return c};
+const reg=async(e)=>{const c=mk();await c('/register','POST',{name:'حجز '+e,email:e+'@t.sa',password:'12345678',terms:1,age:1,phone:ph(),city:'الدمام'});await c('/login','POST',{email:e+'@t.sa',password:'12345678'});{const x=new DatabaseSync(dbf);x.exec('PRAGMA busy_timeout=5000');x.prepare('UPDATE users SET email_verified=1 WHERE email=?').run(e+'@t.sa');x.close()}return c};
 const h=await reg('bh'),a=await reg('ba'),b=await reg('bb');const cats=(await h('/skills')).j.categories;await h('/me/account-type','POST',{type:'helper',helper_type:'establishment',category_ids:[cats[0].id]});
 const hid=(await h('/me')).j.user.id,aid=(await a('/me')).j.user.id;
 assert.equal((await b('/direct/'+hid+'/booking')).j.busy,false,'غير مشغول قبل قبول أي طلب');

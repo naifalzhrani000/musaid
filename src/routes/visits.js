@@ -10,7 +10,7 @@ export const ksaDay=(offsetDays=0)=>new Date(Date.now()+3*3600e3-offsetDays*864e
 let regionAr;try{regionAr=new Intl.DisplayNames(['ar'],{type:'region'})}catch{}
 route('POST','/visit',c=>{
   const ua=String(c.ua||'');if(!ua||BOT.test(ua))return{ok:1};
-  hitOr429('visit:'+c.ip,60);
+  hitOr429('visit:'+c.net,60);
   const day=ksaDay(),vid=macOf('visit|'+day+'|'+c.ip+'|'+ua).slice(0,32);
   if(get('SELECT 1 x FROM site_visits WHERE day=? AND vid=?',day,vid))return{ok:1};
   const geo=lookupGeo(c.ip)||{};

@@ -79,7 +79,7 @@ export async function resolveGoogleUser(p, b) {
 }
 
 route('POST', '/auth/google', async c => {
-  hitOr429('gg|' + c.ip, 30);
+  hitOr429('gg|' + c.net, 30);
   const u = await resolveGoogleUser(await verifyGoogle(c.b.credential), c.b);
   if (u.consent_required) return u;
   startSession(c.res, u.id);

@@ -37,6 +37,6 @@ test('نسخة الإدارة تُرسل بـ no-store', async () => {
     const fid = Number(w.prepare("INSERT INTO attachments(user_id,mime,data) VALUES(?,'image/png',?)").run(uid, Buffer.from('صورة')).lastInsertRowid); w.close();
     const img = await fetch(B + '/api/files/' + fid, {headers: {cookie: 'sid=' + tok}});
     assert.equal(img.status, 200);
-    assert.equal(img.headers.get('cache-control'), 'private, max-age=86400', 'الصور تبقى مخزّنة كما كانت');
+    assert.equal(img.headers.get('cache-control'), 'private, no-cache', 'الصورة الخاصة يُسأل عنها الخادم كل مرة');
   } finally { await stop(srv); }
 });

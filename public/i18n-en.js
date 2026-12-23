@@ -1,6 +1,20 @@
 /* English layer: translates static Arabic UI text on the page when the user picks English.
    Whole-word matching only, longest phrases first. Long legal paragraphs stay in Arabic. */
 window.EN_DICT = {
+ 'محاولات خاطئة كثيرة على هذا الحساب. حاول بعد ساعة، أو استعد كلمة المرور':'Too many wrong attempts on this account. Try again in an hour, or reset your password',
+ 'محاولات كثيرة لأكواد غير صحيحة، حاول بعد ساعة':'Too many wrong codes. Try again in an hour',
+ 'تعذّر استخدام رقم الجوال هذا. تأكد من الرقم أو تواصل مع الدعم':'This phone number can’t be used. Check the number or contact support',
+ 'تعذّر استخدام هذا البريد. جرّب بريدًا آخر أو تواصل مع الدعم':'This email can’t be used. Try another email or contact support',
+ 'لا يمكن تغيير نوع الحساب وعليك اتفاقات مفتوحة أو عمولات مستحقة. أكملها أولًا أو تواصل مع الدعم':'You can’t change the account type while you have open agreements or unpaid commissions. Finish them first or contact support',
+ 'حسابك قيد مراجعة الإدارة':'Your account is under review',
+ 'حسابك موقوف مؤقتًا حتى تسدّد عمولات المنصة المستحقة':'Your account is on hold until the platform commissions are paid',
+ 'حسابك موقوف مؤقتًا حتى':'Your account is on hold until',
+ 'أكمل مهامك المفتوحة، ولا يمكنك بدء تعامل جديد حتى تنتهي المراجعة':'Finish your open jobs; you can’t start new ones until the review is done',
+ 'أكمل مهامك المفتوحة، ولا يمكنك بدء تعامل جديد':'Finish your open jobs; you can’t start new ones',
+ 'مقدم الخدمة غير متاح للمواعيد حاليًا':'This provider isn’t taking bookings right now',
+ 'انتظر حتى ينتهي رفع الملفات السابقة':'Wait for the earlier uploads to finish',
+ 'تم الحفظ. تغيّر اسم متجرك، فعاد سجله التجاري إلى مراجعة الإدارة':'Saved. Your shop name changed, so its commercial registration is under review again',
+ 'لم توثّقه المنصة بعد':'Not verified by the platform yet',
  'حدث خطأ، حاول مرة أخرى':'Something went wrong, please try again',
  'حدث خطأ':'Something went wrong',
  'مسودة':'Draft','منشور':'Post','جارٍ الاتفاق':'Agreement in progress','تم اختيار مساعد':'Provider selected',

@@ -6,6 +6,7 @@ import * as SQLITE from 'node:sqlite';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import net from 'node:net';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 const PORT=+process.env.PORT||3000,ADMINS=new Set((process.env.ADMIN_EMAIL||'').split(/[\s,;،]+/).map(s=>s.trim().toLowerCase()).filter(Boolean)),ADMIN=[...ADMINS][0]||'';
@@ -84,7 +85,8 @@ for(const [col,def] of [['referred_by','INT'],['referred_at','TEXT']]){if(!db.pr
 for(const s of ["ALTER TABLE users ADD COLUMN cr_number TEXT","ALTER TABLE users ADD COLUMN cr_verified INT NOT NULL DEFAULT 0","ALTER TABLE contact_messages ADD COLUMN status TEXT NOT NULL DEFAULT 'new'","ALTER TABLE contact_messages ADD COLUMN reply TEXT","ALTER TABLE contact_messages ADD COLUMN replied_at TEXT","ALTER TABLE contact_messages ADD COLUMN replied_by INT"])try{db.exec(s)}catch{}
 for(const [col,def] of [['vat_amount','REAL'],['total_amount','REAL'],['helper_net','REAL'],['payment_ref','TEXT'],['paid_via','TEXT'],['materials','REAL']]){if(!db.prepare("SELECT 1 x FROM pragma_table_info('agreements') WHERE name=?").get(col))db.exec(`ALTER TABLE agreements ADD COLUMN ${col} ${def}`)}
 // أعمدة vat_* وجدول helper_hala لم تعد مستخدمة في الكود (ألغيت الضريبة وبوابة هلا)، وأُبقيت في القاعدة حفاظًا على البيانات
-const helperOf=a=>{const h=get("SELECT id FROM users WHERE id=? AND account_type='helper'",a.a_id);return h?a.a_id:a.b_id};
+// مقدم الخدمة في الاتفاق: من أنشأ المهمة أو رابط الدفع، ثم من سُجّلت عليه العمولة، ثم نوع الحساب. فلا ينقلب الطرفان إذا تغيّر نوع الحساب لاحقًا
+const helperOf=a=>{if(a.source==='task'||a.source==='link')return a.a_id;const m=a.id==null?null:get('SELECT helper_id FROM agreement_commissions WHERE agreement_id=?',a.id);if(m)return m.helper_id;const h=get("SELECT id FROM users WHERE id=? AND account_type='helper'",a.a_id);return h?a.a_id:a.b_id};
 db.exec("DROP TABLE IF EXISTS invoices"); // إلغاء نظام الفواتير: حُذفت السجلات القديمة بموافقة المالك
 db.exec("DROP TABLE IF EXISTS chat_invoices");
 // مسح بطاقة QR لمحل: سجل واحد لكل مسح (بلا هوية الزائر)، يُستخدم لإحصاء المسح ونسبة التسجيل
@@ -233,7 +235,13 @@ const saved=db.prepare("SELECT key FROM settings WHERE key IN ('terms_text','pri
 if(!done){const dir=process.env.BACKUP_DIR||path.join(path.dirname(path.resolve(DB_PATH)),'backups');fs.mkdirSync(dir,{recursive:true});
 if(saved.length){const bak=path.join(dir,`backup-before-legal-reset-${Date.now()}.db`);vacuumTo(bak);db.exec("DELETE FROM settings WHERE key IN ('terms_text','privacy_text')");console.log(`تفريغ نصوص الشروط والخصوصية المحفوظة (${saved.length}). النسخة الاحتياطية: ${bak}`)}
 db.exec("INSERT OR REPLACE INTO settings(key,value) VALUES('legal_text_reset_v1','1')")}}
-const startSession=(res,uid)=>{const t=crypto.randomBytes(32).toString('hex'),priv=['admin','staff'].includes(get('SELECT role FROM users WHERE id=?',uid)?.role),ttl=priv?432e5:6048e5;run('INSERT INTO sessions VALUES(?,?,?)',sha(t),uid,Date.now()+ttl);res.setHeader('Set-Cookie',`sid=${t}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${ttl/1000}${((process.env.APP_URL||'').startsWith('https')||res.req.headers['x-forwarded-proto']==='https')?'; Secure':''}`)};
+// جهاز معروف: كوكي موقّعة تُعطى مع كل دخول ناجح (بلا بيانات شخصية). محاولات الغرباء الخاطئة على حساب لا تقفل صاحبه على جهازه
+const devMark=uid=>uid+'.'+macOf('dev:'+uid).slice(0,32);
+const devMarks=cookie=>(/(?:^|;\s*)kd=([\w.~]{1,400})/.exec(cookie||'')?.[1]||'').split('~').filter(Boolean);
+const knownDevice=(c,uid)=>devMarks(c.hdr?.cookie).includes(devMark(uid));
+const secureFlag=res=>((process.env.APP_URL||'').startsWith('https')||res.req.headers['x-forwarded-proto']==='https')?'; Secure':'';
+const devCookie=(res,uid)=>{const m=devMark(uid);return `kd=${[m,...devMarks(res.req.headers.cookie).filter(x=>x!==m)].slice(0,4).join('~')}; HttpOnly; SameSite=Lax; Path=/api; Max-Age=31536000${secureFlag(res)}`};
+const startSession=(res,uid)=>{const t=crypto.randomBytes(32).toString('hex'),priv=['admin','staff'].includes(get('SELECT role FROM users WHERE id=?',uid)?.role),ttl=priv?432e5:6048e5;run('INSERT INTO sessions VALUES(?,?,?)',sha(t),uid,Date.now()+ttl);res.setHeader('Set-Cookie',[`sid=${t}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${ttl/1000}${secureFlag(res)}`,devCookie(res,uid)])};
 // مالكو المنصة: كل حساب ببريد من ADMIN_EMAIL (أكثر من بريد مفصول بفاصلة) يصير مديرًا تلقائيًا، بشرط أن يكون البريد موثّقًا برمز التفعيل (ولا يعمل إذا عُطّل التحقق)
 const ownerPromote=u=>{if(u&&ADMINS.size&&VERIFY_REQUIRED&&u.email_verified===1&&u.role!=='admin'&&ADMINS.has(String(u.email).toLowerCase())){run("UPDATE users SET role='admin' WHERE id=?",u.id);audit(u.id,'owner_admin',`user:${u.id}`);u.role='admin'}return u};
 const userOf=t=>ownerPromote(t?get('SELECT u.id,u.name,u.email,u.city,u.role,u.active,u.account_type,u.phone,u.address,u.short_address,u.map_url,u.lat,u.lng,u.email_verified,u.notify_email,u.push_enabled,u.perms,u.helper_type,u.cr_number,u.cr_verified FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.exp>? AND u.active=1',sha(t),Date.now()):undefined);
@@ -251,10 +259,22 @@ const R=[],route=(m,p,f)=>R.push([m,new RegExp('^/api'+p+'$'),f]);
 
 
 const SET=()=>Object.fromEntries(all("SELECT key,value FROM settings WHERE key<'chatread:' OR key>='chatread;'").map(r=>[r.key,r.value]));
-const restricted=uid=>{const x=get("SELECT flagged,cash_hold,(suspended_until>datetime('now')) on_hold FROM users WHERE id=?",uid);
-if(x?.flagged)throw err(403,'حسابك قيد مراجعة الإدارة بسبب تكرار الإلغاء بعد الاختيار');
-if(x?.on_hold)throw err(403,'حسابك موقوف مؤقتًا عن النشر والتقدم بسبب تكرار الإلغاء');
-if(x?.cash_hold)throw err(403,'حسابك موقوف مؤقتًا حتى سداد مستحقات الطلبات الكاش');};
+// الحساب الموقوف يكمل ما بدأه فقط: لا يبدأ محادثة ولا اتفاقًا ولا مهمة ولا رابط دفع ولا موعدًا حتى يُرفع الإيقاف
+const restrictedWhy=uid=>{const x=get("SELECT flagged,cash_hold,CASE WHEN suspended_until>datetime('now') THEN date(suspended_until,'+3 hours') END till FROM users WHERE id=?",uid);
+if(x?.flagged)return 'حسابك قيد مراجعة الإدارة. أكمل مهامك المفتوحة، ولا يمكنك بدء تعامل جديد حتى تنتهي المراجعة';
+if(x?.till)return `حسابك موقوف مؤقتًا حتى ${x.till}. أكمل مهامك المفتوحة، ولا يمكنك بدء تعامل جديد`;
+if(x?.cash_hold)return 'حسابك موقوف مؤقتًا حتى تسدّد عمولات المنصة المستحقة. أكمل مهامك المفتوحة، ولا يمكنك بدء تعامل جديد';return ''};
+const restricted=uid=>{const w=restrictedWhy(uid);if(w)throw err(403,w)};
+// بينهما تعامل سابق: رسالة أو اتفاق أو موعد
+const related=(a,b)=>!!(get('SELECT 1 x FROM direct_messages WHERE (from_id=? AND to_id=?) OR (from_id=? AND to_id=?) LIMIT 1',a,b,b,a)||get('SELECT 1 x FROM agreements WHERE (a_id=? AND b_id=?) OR (a_id=? AND b_id=?) LIMIT 1',a,b,b,a)||get('SELECT 1 x FROM bookings WHERE (client_id=? AND helper_id=?) OR (client_id=? AND helper_id=?) LIMIT 1',a,b,b,a));
+// ملف مقدم الخدمة عام. حساب العميل لا يراه إلا هو والإدارة ومن بينه وبينه تعامل
+const mayView=(u,p)=>p.account_type==='helper'||(!!u&&(u.id===p.id||['admin','staff'].includes(u.role)||related(u.id,p.id)));
+// من يجوز مراسلته: مقدم الخدمة لأي حساب، والعميل لمن راسله من قبل. الرد واحد لرقم غير موجود ولعميل لا علاقة لك به
+const reach=(u,peer)=>{const p=get('SELECT id,account_type FROM users WHERE id=? AND active=1',peer);if(!p)throw err(404,'المستخدم غير موجود');if(blocked(u.id,p.id))throw err(403,'لا يمكن التواصل مع هذا المستخدم');if(!mayView(u,p))throw err(404,'المستخدم غير موجود');return p};
+// بينهما مهمة مفتوحة، أو اكتملت خلال 7 أيام: يبقى التواصل بشأنها متاحًا حتى للحساب الموقوف
+const openDeal=(a,b)=>!!get("SELECT 1 x FROM agreements WHERE ((a_id=? AND b_id=?) OR (a_id=? AND b_id=?)) AND (status IN ('agreed','completion_requested','disputed') OR (status='completed' AND COALESCE(completed_at,updated_at)>datetime('now','-7 days'))) LIMIT 1",a,b,b,a);
+// اتفاق مفتوح أو عمولة مستحقة: يمنع حذف الحساب وتغيير نوعه
+const openDues=uid=>!!(get("SELECT 1 x FROM agreements WHERE (a_id=? OR b_id=?) AND status NOT IN ('completed','cancelled','closed_disputed') LIMIT 1",uid,uid)||get("SELECT 1 x FROM agreement_commissions WHERE helper_id=? AND status='due' LIMIT 1",uid));
 const own=(u,id)=>{if(!id)return null;if(!get('SELECT 1 x FROM attachments WHERE id=? AND user_id=?',+id,u.id))throw err(400,'المرفق غير صالح');return +id};
 const PV=4;
 const pledgeBody=s=>[
@@ -288,9 +308,10 @@ const mailRetry=(key,to,subject,html,n)=>{setTimeout(async()=>{const r=await mai
 const sendMail=async(to,subject,html)=>{const key=process.env.RESEND_API_KEY;if(!key){console.error('mail: RESEND_API_KEY غير مضبوط، لم تُرسل الرسالة');return false}
 const r=await mailTry(key,to,subject,html);if(r.ok)return true;if(r.transient&&MAIL_RETRY_MS.length){if(mailPending>=200)console.error('mail: طابور الإعادة ممتلئ، أُسقطت رسالة');else{mailPending++;mailRetry(key,to,subject,html,0)}}return false};
 // إشعار المالك بكل تسجيل جديد (عميل أو مؤسسة/شركة خدمات). المستلمون من SIGNUP_NOTIFY_EMAIL وإلا ADMIN_EMAIL. لا يعطّل التسجيل أبدًا.
-const notifySignup=(uid,via)=>{try{const to=(process.env.SIGNUP_NOTIFY_EMAIL||process.env.ADMIN_EMAIL||"").split(/[\s,;،]+/).map(s=>s.trim()).filter(Boolean);if(!to.length)return;const u=get("SELECT u.name,u.email,u.phone,u.city,u.account_type,u.helper_type,r.name region,a.name sup FROM users u LEFT JOIN sup_regions r ON r.id=u.sup_region_id LEFT JOIN sup_assignments a ON a.id=u.sup_assignment_id WHERE u.id=?",uid);if(!u)return;const kind=u.account_type==="helper"?(u.helper_type==="company"?"شركة (فني/متجر)":"مؤسسة (فني/متجر)"):"عميل";const row=(k,v)=>"<tr><td style=\"padding:4px 12px;color:#777\">"+k+"</td><td style=\"padding:4px 12px\">"+hx(v||"—")+"</td></tr>";const html="<div dir=\"rtl\"><p>تسجيل جديد في مُصلح:</p><table>"+row("النوع",kind)+row("الاسم",u.name)+row("المدينة",u.city)+row("الجوال",u.phone)+row("البريد",u.email)+row("طريقة التسجيل",via==="google"?"Google":"البريد وكلمة المرور")+(u.region?row("عن طريق مشرف المنطقة",u.region+(u.sup?" - "+u.sup:"")):"")+"</table></div>";for(const t of to)sendMail(t,"تسجيل جديد: "+kind+" - مُصلح",html).catch(()=>{})}catch(e){console.error("signup-mail:",e.message)}};
+const notifySignup=(uid,via)=>{try{const to=(process.env.SIGNUP_NOTIFY_EMAIL||process.env.ADMIN_EMAIL||"").split(/[\s,;،]+/).map(s=>s.trim()).filter(Boolean);if(!to.length||!rateOk('signup-mail',60))return;const u=get("SELECT u.name,u.email,u.phone,u.city,u.account_type,u.helper_type,r.name region,a.name sup FROM users u LEFT JOIN sup_regions r ON r.id=u.sup_region_id LEFT JOIN sup_assignments a ON a.id=u.sup_assignment_id WHERE u.id=?",uid);if(!u)return;const kind=u.account_type==="helper"?(u.helper_type==="company"?"شركة (فني/متجر)":"مؤسسة (فني/متجر)"):"عميل";const row=(k,v)=>"<tr><td style=\"padding:4px 12px;color:#777\">"+k+"</td><td style=\"padding:4px 12px\">"+hx(v||"—")+"</td></tr>";const html="<div dir=\"rtl\"><p>تسجيل جديد في مُصلح:</p><table>"+row("النوع",kind)+row("الاسم",u.name)+row("المدينة",u.city)+row("الجوال",u.phone)+row("البريد",u.email)+row("طريقة التسجيل",via==="google"?"Google":"البريد وكلمة المرور")+(u.region?row("عن طريق مشرف المنطقة",u.region+(u.sup?" - "+u.sup:"")):"")+"</table></div>";for(const t of to)sendMail(t,"تسجيل جديد: "+kind+" - مُصلح",html).catch(()=>{})}catch(e){console.error("signup-mail:",e.message)}};
 const chatUnreadOf=uid=>get("SELECT COUNT(*) n FROM direct_messages m WHERE m.to_id=? AND m.created_at>COALESCE((SELECT value FROM settings WHERE key='chatread:'||CAST(? AS INTEGER)||':'||m.from_id),'')",uid,uid).n;
-const notifyEmail=(uid,subject,text,path)=>{const x=get('SELECT name,email,notify_email FROM users WHERE id=?',uid);if(!x||!x.notify_email||!x.email)return;const base=(process.env.APP_URL||'').replace(/\/$/,'');sendMail(x.email,subject+' - مُصلح',`<div dir="rtl"><p>أهلًا ${hx(x.name)}،</p><p>${hx(text)}</p><p><a href="${base}/#${path}">${path.startsWith('/direct/')?'افتح المحادثة':'فتح المنصة'}</a></p><p style="color:#777;font-size:12px">لإيقاف هذه الرسائل عدّل إعدادات الإشعارات في حسابك.</p></div>`).catch(()=>{})};
+const MAIL_PER_HOUR=Math.max(1,+process.env.MAIL_PER_HOUR||40);
+const notifyEmail=(uid,subject,text,path)=>{const x=get('SELECT name,email,notify_email FROM users WHERE id=?',uid);if(!x||!x.notify_email||!x.email||!rateOk('mail|'+uid,MAIL_PER_HOUR))return;const base=(process.env.APP_URL||'').replace(/\/$/,'');sendMail(x.email,subject+' - مُصلح',`<div dir="rtl"><p>أهلًا ${hx(x.name)}،</p><p>${hx(text)}</p><p><a href="${base}/#${path}">${path.startsWith('/direct/')?'افتح المحادثة':'فتح المنصة'}</a></p><p style="color:#777;font-size:12px">لإيقاف هذه الرسائل عدّل إعدادات الإشعارات في حسابك.</p></div>`).catch(()=>{})};
 const TERMS_VERSION='2026-12';
 const VERIFY_REQUIRED=process.env.EMAIL_VERIFY_REQUIRED!=='0';
 const recentCodes=new Map(); // إعادة الإرسال خلال دقيقتين تعيد نفس الرمز كي لا يُبطَل رمز وصل فعلًا والرد ضاع
@@ -326,10 +347,12 @@ const stripAl=w=>w.length>3&&w.startsWith('ال')?w.slice(2):w;
 const toksOf=t=>normAr(t).split(/[\s,،.!?؟:;()\-\/]+/).filter(Boolean);
 const matchSections=text=>{const toks=toksOf(text),padded=' '+toks.join(' ')+' ',set=new Set(toks.flatMap(x=>[x,stripAl(x)]));const hit=new Map();for(const r of all('SELECT c.id,c.name,k.word FROM skill_categories c JOIN section_keywords k ON k.category_id=c.id')){const w=r.word;if(!w||w.length<2)continue;const ok=w.includes(' ')?padded.includes(' '+w+' '):(set.has(w)||set.has(stripAl(w)));if(ok){const h=hit.get(r.id)||{id:r.id,name:r.name,score:0};h.score++;hit.set(r.id,h)}}return[...hit.values()].sort((a,b)=>b.score-a.score)};
 const hx=v=>String(v).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+// بريد واحد لكل موضوع خلال المدة، حتى لا يُغرَق صندوق أحد. الإشعار داخل المنصة وإشعار الجوال لا يتأثران
 const msgMailAt=new Map();
-const notifyMessageMail=(toId,fromName,path)=>{const u=get('SELECT email,name,notify_email FROM users WHERE id=?',toId);if(!u||!u.email||u.notify_email!==1)return;
-const k=toId+'|'+path,last=msgMailAt.get(k)||0;if(Date.now()-last<15*60e3)return;if(msgMailAt.size>50000)msgMailAt.clear();msgMailAt.set(k,Date.now());
-const base=(process.env.APP_URL||'').replace(/\/$/,'');sendMail(u.email,'رسالة جديدة - مُصلح',`<div dir="rtl"><p>أهلًا ${hx(u.name)}،</p><p>وصلتك رسالة جديدة من ${hx(fromName)} على المنصة.</p><p><a href="${base}/#${path}">افتح المحادثة</a></p><p style="color:#777;font-size:12px">لإيقاف هذه الرسائل عدّل إعدادات الإشعارات في ملفك الشخصي.</p></div>`).catch(()=>{})};
+const mailGate=(key,ms=15*60e3)=>{const now=Date.now();if((msgMailAt.get(key)||0)>now)return false;if(msgMailAt.size>50000)for(const[k,t]of msgMailAt)if(t<=now||msgMailAt.size>40000)msgMailAt.delete(k);msgMailAt.set(key,now+ms);return true};
+// بريد الرسائل: مرة كل 15 دقيقة لكل محادثة
+const notifyMessageMail=(toId,from,first)=>{const u=get('SELECT name,email,notify_email FROM users WHERE id=?',toId);if(!u||!u.email||!u.notify_email||!mailGate('msg|'+toId+'|'+from.id)||!rateOk('mail|'+toId,MAIL_PER_HOUR))return;
+const base=(process.env.APP_URL||'').replace(/\/$/,'');sendMail(u.email,first?'طلب جديد من عميل - مُصلح':'رسالة جديدة من عميل - مُصلح',`<div dir="rtl"><p>أهلًا ${hx(u.name)}،</p><p>${first?`وصلك طلب جديد من العميل ${hx(from.name)} على منصة مُصلح.`:`وصلتك رسالة جديدة من ${hx(from.name)} على المنصة.`}</p><p><a href="${base}/#/direct/${from.id}">افتح المحادثة والرد</a></p><p style="color:#777;font-size:12px">لإيقاف هذه الرسائل عدّل إعدادات الإشعارات في حسابك.</p></div>`).catch(()=>{})};
 
 const RATE=new Map();
 // رموز التحقق (تفعيل البريد واستعادة كلمة المرور): 6 أرقام، وحد يومي للمحاولات الخاطئة لكل حساب محفوظ في القاعدة (لا يُصفَّر بإعادة التشغيل)
@@ -338,7 +361,17 @@ const otpCode=()=>String(crypto.randomInt(0,1000000)).padStart(6,'0');
 const otpState=(kind,uid)=>{const k='otp:'+kind+':'+uid,f=get('SELECT n,t FROM login_attempts WHERE k=?',k);return !f||Date.now()-f.t>864e5?{k,n:0,t:Date.now()}:{k,n:f.n,t:f.t}};
 const otpLocked=(kind,uid)=>otpState(kind,uid).n>=OTP_DAILY;
 const otpFail=(kind,uid)=>{const f=otpState(kind,uid);run('INSERT INTO login_attempts(k,n,t) VALUES(?,?,?) ON CONFLICT(k) DO UPDATE SET n=excluded.n,t=excluded.t',f.k,f.n+1,f.t);return f.n+1>=OTP_DAILY};
-const hitOr429=(key,limit,windowMs=3600e3)=>{if(RATE.size>50000)RATE.clear();const now=Date.now(),r=RATE.get(key)||{n:0,t:now};if(now-r.t>windowMs){r.n=0;r.t=now}r.n++;RATE.set(key,r);if(r.n>limit)throw err(429,'محاولات كثيرة، حاول بعد قليل')};
+// عند الامتلاء تُحذف العدادات المنتهية ثم الأقدم، ولا تُصفَّر كلها، حتى لا يصفّر المهاجم حدوده بملئها
+const rateTrim=now=>{for(const[k,r]of RATE)if(now-r.t>r.w)RATE.delete(k);let x=RATE.size-40000;for(const k of RATE.keys()){if(x--<=0)break;RATE.delete(k)}};
+// يحسب محاولة ويرجع true ما دامت ضمن الحد. rateFull يفحص دون أن يحسب
+const rateOk=(key,limit,windowMs=3600e3)=>{const now=Date.now();if(RATE.size>50000)rateTrim(now);const r=RATE.get(key)||{n:0,t:now};if(now-r.t>windowMs){r.n=0;r.t=now}r.n++;r.w=windowMs;RATE.set(key,r);return r.n<=limit};
+const rateFull=(key,limit,windowMs=3600e3)=>{const r=RATE.get(key);return !!r&&Date.now()-r.t<=windowMs&&r.n>=limit};
+const hitOr429=(key,limit,windowMs=3600e3)=>{if(!rateOk(key,limit,windowMs))throw err(429,'محاولات كثيرة، حاول بعد قليل')};
+// عنوان الزائر لحدود المحاولات: مشترك IPv6 يملك مدى /64 كاملًا ويغيّر عنوانه متى شاء، فيُعدّ المدى كله زائرًا واحدًا
+const netKey=ip=>{const a=String(ip||'').trim().toLowerCase().replace(/%.*$/,'');if(net.isIP(a)!==6)return a||'?';
+const part=x=>x?x.split(':').flatMap(g=>g.includes('.')?(([p,q,r,s])=>[((+p<<8)|+q).toString(16),((+r<<8)|+s).toString(16)])(g.split('.')):[g]):[];
+const[h,t]=a.split('::'),H=part(h),T=part(t),n=(t===undefined?H:[...H,...Array(Math.max(0,8-H.length-T.length)).fill('0'),...T]).map(x=>parseInt(x,16)||0);
+if(n.slice(0,5).every(x=>!x)&&n[5]===0xffff)return[n[6]>>8,n[6]&255,n[7]>>8,n[7]&255].join('.');return n.slice(0,4).map(x=>x.toString(16)).join(':')+'::/64'};
 // فتح المدينة للخدمات الحضورية: مساعد واحد نشط على الأقل في 80% من التخصصات الحضورية
 const CITY_OPEN_PCT=0.8;
 const cityCoverage=city=>{
@@ -368,27 +401,30 @@ if(cityGate()&&!get("SELECT 1 x FROM settings WHERE key='city_launch_seeded'")){
 const closedCities=()=>{let l=[];try{l=JSON.parse(SET().closed_cities||'[]')}catch{}return Array.isArray(l)?l:[]};
 const autoOpenCity=uid=>{try{
   if(!cityGate())return null;
-  const u=get('SELECT id,city,account_type,active,flagged FROM users WHERE id=?',uid);
-  if(!u||u.account_type!=='helper'||u.active!==1||u.flagged)return null;
+  const u=get('SELECT id,city,account_type,active,flagged,email_verified FROM users WHERE id=?',uid);
+  if(!u||u.account_type!=='helper'||u.active!==1||u.flagged||(VERIFY_REQUIRED&&u.email_verified!==1))return null;
   const raw=String(u.city||'').trim();if(!raw||openCityOf(raw))return null;
   const city=SA_CITIES.find(c=>cityMatch(raw,c));if(!city)return null;
   if(closedCities().some(c=>cityMatch(city,c)))return null;
   const list=openedCities();if(list.includes(city))return null;list.push(city);
   run("INSERT INTO settings(key,value) VALUES('opened_cities',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",JSON.stringify(list));
-  for(const r of all("SELECT id,role,city FROM users WHERE active=1 AND city IS NOT NULL AND city<>''")){
+  // السكان يُبشَّرون بالمدينة مرة كل 30 يومًا، لا كلما خرج المساعد وعاد. وبريد المدير مرة في اليوم لكل مدينة
+  let news={};try{news=JSON.parse(SET().city_news||'{}')||{}}catch{}const fresh=!(Date.now()-news[city]<30*864e5),mail=mailGate('city+|'+city,864e5);
+  if(fresh)run("INSERT INTO settings(key,value) VALUES('city_news',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",JSON.stringify({...news,[city]:Date.now()}));
+  if(fresh)for(const r of all("SELECT id,role,city FROM users WHERE active=1 AND city IS NOT NULL AND city<>''")){
     if(r.role==='admin'||!cityMatch(r.city,city)||r.id===u.id)continue;
     try{notify(r.id,`أبشر! خدمات مُصلح وصلت إلى ${city}، ويمكنك الآن طلب فني سباكة أو كهرباء موثوق.`,'#/')}catch{}
   }
-  for(const a of all("SELECT id FROM users WHERE role='admin'"))try{notify(a.id,`فُتحت مدينة ${city} تلقائيًا بتسجيل أول مساعد فيها`,'#/manage/home')}catch{}
+  for(const a of all("SELECT id FROM users WHERE role='admin'"))try{notify(a.id,`فُتحت مدينة ${city} تلقائيًا بتسجيل أول مساعد فيها`,'#/manage/home',{mail})}catch{}
   return city;
 }catch(e){console.error('autoOpenCity',e.message);return null}};
 // إغلاق تلقائي: إذا خرج آخر مساعد نشط من مدينة (أطفأ زر المساعد، غيّر مدينته، حُذف أو عُطّل حسابه) تُغلق حتى يفعّل مساعد جديد فيها.
 // مدن الإطلاق (LAUNCH_CITIES) لا تُغلق تلقائيًا.
 const closeCityIfEmpty=raw=>{try{
   if(!cityGate())return null;const oc=openCityOf(String(raw||'').trim());if(!oc||LAUNCH_CITIES.some(l=>cityMatch(oc,l)))return null;
-  if(all("SELECT city FROM users WHERE account_type='helper' AND active=1 AND flagged=0 AND city IS NOT NULL AND city<>''").some(r=>cityMatch(r.city,oc)))return null;
+  if(all("SELECT city,email_verified FROM users WHERE account_type='helper' AND active=1 AND flagged=0 AND city IS NOT NULL AND city<>''").some(r=>(!VERIFY_REQUIRED||r.email_verified===1)&&cityMatch(r.city,oc)))return null;
   run("INSERT INTO settings(key,value) VALUES('opened_cities',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",JSON.stringify(openedCities().filter(c=>c!==oc)));
-  for(const a of all("SELECT id FROM users WHERE role='admin'"))try{notify(a.id,`أُغلقت مدينة ${oc} تلقائيًا: لم يعد فيها مساعد نشط`,'#/manage/home')}catch{}
+  const mail=mailGate('city-|'+oc,864e5);for(const a of all("SELECT id FROM users WHERE role='admin'"))try{notify(a.id,`أُغلقت مدينة ${oc} تلقائيًا: لم يعد فيها مساعد نشط`,'#/manage/home',{mail})}catch{}
   return oc;
 }catch(e){console.error('closeCityIfEmpty',e.message);return null}};
 // بعد أي تغيير على حساب: تُغلق مدينته القديمة إن خلت، وتُفتح مدينته الحالية إن صار مساعدًا نشطًا فيها
@@ -408,7 +444,7 @@ if(cityGate())for(const r of all("SELECT id FROM users WHERE account_type='helpe
 
 // مسافة مباشرة بالكيلومتر بين نقطتين (Haversine)، تُقرَّب لأقرب 0.1
 const distKm=(a,b,c2,d)=>{if([a,b,c2,d].some(v=>v==null||!Number.isFinite(+v)))return null;const r=x=>x*Math.PI/180,dl=r(c2-a),dn=r(d-b),h=Math.sin(dl/2)**2+Math.cos(r(a))*Math.cos(r(c2))*Math.sin(dn/2)**2;return Math.round(12742*Math.asin(Math.sqrt(h))*10)/10};
-export {pushTo, autoOpenCity, closeCityIfEmpty, cityRecheck, closedCities, notifySignup, ssePush, sseOpen, sseCount, fileAt, FILES_DIR, saveFile, readFile, migrateFiles, sweepFiles, distKm,pushCfg,pushKeyProblem,pushTest,verified,cityCoverage,cityOpen,CITY_OPEN_PCT,cityGate,cityKey,cityMatch,openCityOf,openedCities,cityStatus,macOf,DB_PATH, notifyEmail, RESTORE_PENDING, route, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, chatUnreadOf, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, PV, TERMS_VERSION, VERIFY_REQUIRED, cleanSections, hesc, issueVerify, own, pledgeBody, resolveSkills, saveSections, saveSpecialties, sendMail, sha, ACT, applyPenalty, blocked, cleanSearch, hx, likeEsc, matchSections, msgMailAt, notifyMessageMail, stripAl, toksOf, hitOr429, otpCode, otpLocked, otpFail, can, helperOf, clientOf, ensureCommission, addCommission, commissionPctFor, COMMISSION_PCT, syncCashHold, safeLink, vacuumTo, backupTo, hashAsync, checkAsync};
+export {pushTo, autoOpenCity, closeCityIfEmpty, cityRecheck, closedCities, notifySignup, ssePush, sseOpen, sseCount, fileAt, FILES_DIR, saveFile, readFile, migrateFiles, sweepFiles, distKm,pushCfg,pushKeyProblem,pushTest,verified,cityCoverage,cityOpen,CITY_OPEN_PCT,cityGate,cityKey,cityMatch,openCityOf,openedCities,cityStatus,macOf,DB_PATH, notifyEmail, RESTORE_PENDING, route, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, chatUnreadOf, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, PV, TERMS_VERSION, VERIFY_REQUIRED, cleanSections, hesc, issueVerify, own, pledgeBody, resolveSkills, saveSections, saveSpecialties, sendMail, sha, ACT, applyPenalty, blocked, cleanSearch, hx, likeEsc, matchSections, msgMailAt, notifyMessageMail, stripAl, toksOf, hitOr429, rateOk, rateFull, netKey, mailGate, knownDevice, devCookie, restrictedWhy, related, mayView, reach, openDeal, openDues, otpCode, otpLocked, otpFail, can, helperOf, clientOf, ensureCommission, addCommission, commissionPctFor, COMMISSION_PCT, syncCashHold, safeLink, vacuumTo, backupTo, hashAsync, checkAsync};
 
 // تنظيف محاولات الدخول القديمة عند التشغيل (الجدول كان ينمو بلا حد)
 try{run('DELETE FROM login_attempts WHERE t<?',Date.now()-864e5)}catch{}

@@ -1,6 +1,6 @@
 // حجز موعد مع مقدم خدمة مشغول: مقدم الخدمة يحدد أوقاته المتاحة، والعميل الجديد يرى أنه في مهمة ويختار موعدًا بعد انتهائها.
 // مقدم الخدمة يوافق أو يرفض أو يقترح وقتًا آخر، وإن تأخر في الرد تذكّره المنصة على الجوال كل دقيقتين (10 مرات ثم يُبلَّغ العميل).
-import {route, get, all, run, err, need, notify, pushTo, ssePush} from '../core.js';
+import {route, get, all, run, err, need, verified, blocked, restricted, restrictedWhy, hitOr429, notify, pushTo, ssePush} from '../core.js';
 
 const KSA=3*3600e3,DAY=86400e3,REMIND_MS=Math.max(200,+process.env.BOOKING_REMIND_MS||120e3),REMIND_MAX=10,WEEK_DAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 const hm=s=>{const m=/^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(s||''));return m?(+m[1])*60+(+m[2]):null};
@@ -41,7 +41,7 @@ route('GET','/direct/(\\d+)/booking',c=>{const u=need(c),peer=+c.p[0];if(peer===
   return{busy,has_hours:peerHelper?!!hoursOf(peer):false,slots:busy?slotsFor(peer).map(s=>({slot:s,label:slotLabel(s)})):[],booking:view(b),i_am_helper:!!b&&b.helper_id===u.id}});
 
 // العميل يطلب موعدًا
-route('POST','/direct/(\\d+)/booking',c=>{const u=need(c),helper=+c.p[0];if(helper===u.id)throw err(400,'غير صالح');if(!isHelper(helper))throw err(400,'الحجز مع مقدم خدمة فقط');
+route('POST','/direct/(\\d+)/booking',c=>{const u=verified(c),helper=+c.p[0];if(helper===u.id)throw err(400,'غير صالح');if(!isHelper(helper))throw err(400,'الحجز مع مقدم خدمة فقط');if(blocked(u.id,helper))throw err(403,'لا يمكن التواصل مع هذا المستخدم');restricted(u.id);if(restrictedWhy(helper))throw err(400,'مقدم الخدمة غير متاح للمواعيد حاليًا');hitOr429('book|'+u.id,10);
   if(get(`SELECT 1 x FROM bookings WHERE client_id=? AND helper_id=? AND status IN ${ACTIVE}`,u.id,helper))throw err(409,'لديك طلب موعد قائم مع مقدم الخدمة');
   const slot=String(c.b.slot||'').trim(),ms=msOf(slot);if(!Number.isFinite(ms)||ms<Date.now()+30*60e3||ms>Date.now()+14*DAY)throw err(400,'اختر موعدًا صحيحًا خلال الأسبوعين القادمين');
   if(hoursOf(helper)&&!slotsFor(helper).includes(slot))throw err(400,'هذا الموعد لم يعد متاحًا، اختر موعدًا آخر');
@@ -51,7 +51,7 @@ route('POST','/direct/(\\d+)/booking',c=>{const u=need(c),helper=+c.p[0];if(help
 
 // مقدم الخدمة يرد: موافقة أو رفض أو اقتراح وقت آخر
 route('POST','/bookings/(\\d+)/respond',c=>{const u=need(c),b=get('SELECT * FROM bookings WHERE id=?',+c.p[0]);if(!b)throw err(404,'الحجز غير موجود');if(b.helper_id!==u.id)throw err(403,'الرد لمقدم الخدمة فقط');if(b.status!=='pending')throw err(400,'تم الرد على هذا الطلب');
-  const act=c.b.action;
+  const act=c.b.action;if(act!=='reject')restricted(u.id);
   if(act==='accept'){run("UPDATE bookings SET status='accepted',updated_at=datetime('now') WHERE id=?",b.id);tell(b.client_id,`✅ وافق ${u.name} على موعدك: ${slotLabel(b.slot)}`,u.id)}
   else if(act==='reject'){run("UPDATE bookings SET status='rejected',updated_at=datetime('now') WHERE id=?",b.id);tell(b.client_id,`اعتذر ${u.name} عن موعد ${slotLabel(b.slot)}. تستطيع اختيار موعد آخر أو مقدم خدمة آخر.`,u.id)}
   else if(act==='propose'){const s=String(c.b.slot||'').trim(),ms=msOf(s);if(!Number.isFinite(ms)||ms<Date.now()+30*60e3||ms>Date.now()+14*DAY)throw err(400,'اختر وقتًا صحيحًا خلال الأسبوعين القادمين');if(s===b.slot)throw err(400,'اختر وقتًا مختلفًا');

@@ -65,6 +65,7 @@ describe('A: رحلة العميل والدفع النقدي',()=>{
 
   test('A8 استقلال الأنظمة: البريد معطّل/معلّق ولا يتأثر الدفع',async()=>{
     for(const m of ['500','neterr','hang']){
+      S.mode('ok');const h=await S.helper('ja8'+m); // محل جديد: من عليه 3 عمولات لا يبدأ اتفاقًا جديدًا
       S.mode(m);const id=await S.deal(o,h);const t0=Date.now();
       const r=await h.c(`/agreements/${id}/cash-received`,'POST',null,{timeout:5000});
       assert.equal(r.s,200,'mode='+m);assert.ok(Date.now()-t0<2000,`بطيء مع ${m}: ${Date.now()-t0}ms`);
