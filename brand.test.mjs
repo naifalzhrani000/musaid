@@ -18,3 +18,9 @@ test('لا أثر لشعار اليد القديم',()=>{
   const files=[...readdirSync(PUB).filter(f=>/\.(js|css|html|webmanifest)$/.test(f)).map(f=>join(PUB,f)),fileURLToPath(new URL('./server.js',import.meta.url))];
   for(const f of files) assert.equal(old.test(readFileSync(f,'utf8')),false,f);
 });
+// الفروع القديمة ما زالت تحمل النص السابق، فقد يرجع عند الدمج
+test('صفحات الخصوصية والشروط تحمل الاسم الرسمي ورقمه، ولا يرجع النص القديم',()=>{
+  const s=readFileSync(join(PUB,'app.js'),'utf8'),i=s.indexOf('const LEGAL='),legal=s.slice(i,s.indexOf('\n',i)),[terms,privacy]=legal.split('privacy:[[');
+  for(const t of [terms,privacy]) for(const w of ['مؤسسة فني مصلح التجارية','7041294302']) assert.ok(t.includes(w),w);
+  assert.doesNotMatch(legal,/مؤسسة المساعد|مؤسسة مُصلح|7054975474|Render|أوهايو/);
+});
