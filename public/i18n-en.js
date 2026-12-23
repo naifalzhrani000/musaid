@@ -36,7 +36,7 @@ window.EN_DICT = {
  'ماذا تحتاج؟':'What do you need?','اكتب رسالتك...':'Write your message...','اكتب رسالتك':'Write your message',
  'إرسال':'Send','جاري البحث عن المتاحين في المنصة':'Searching for available providers','سجّل دخولك':'Log in',
  'لقد وجدت لك':'I found you','مساعدًا مسجلًا في المنصة':'a registered provider','أنجز':'Done','مهمة':'Task','جديد':'New',
- 'تقييم':'Rating','لا توجد تقييمات بعد':'No ratings yet','إعجاب':'Like','محادثة':'Chat','اختر التخصص':'Choose specialty',
+ 'تقييم':'Rating','لا توجد تقييمات بعد':'No ratings yet','مراسلة':'Message','إعجاب':'Like','محادثة':'Chat','اختر التخصص':'Choose specialty',
  'بحث':'Search','اقترح قسمًا لخدمتك':'Suggest a category for your service','اكتب طلبك في جملة واضحة':'Write your request in one clear sentence',
  'ابحث عن قسم':'Search for a category','يمكن اختيار قسمين كحد أقصى':'You can choose up to two',
  'الرياض':'Riyadh','جدة':'Jeddah','مكة':'Makkah','المدينة':'Madinah','الدمام':'Dammam','الخبر':'Khobar','الطائف':'Taif',

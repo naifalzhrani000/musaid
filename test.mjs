@@ -899,6 +899,20 @@ test('بطاقات البحث: اسم المحل كاملًا مع صورته، 
   assert.equal(p1.avatar, String(at), 'صورة المحل تصل مع النتيجة');
   assert.equal(p2.avatar, null, 'المحل بلا صورة يرجع null');
 
+  // صندوق الوارد يعرض شعار المحل نفسه بجوار اسمه
+  for (const s of [s1, s2]) assert.equal((await cust('/direct/' + s, 'POST', { body: 'السلام عليكم' })).s, 200);
+  const inbox = (await cust('/chats')).j;
+  assert.equal(inbox.find(x => x.peer === s1).avatar, String(at), 'شعار المحل يصل مع المحادثة');
+  assert.equal(inbox.find(x => x.peer === s2).avatar, null, 'محادثة محل بلا شعار ترجع null');
+
+  // بطاقة العرض داخل المحادثة تعرض الشعار نفسه
+  const d2 = new DatabaseSync(DBF);
+  for (const s of [s1, s2]) d2.prepare("INSERT INTO agreements(a_id,b_id,amount,description,status,source) VALUES(?,?,100,'عرض','agreed','link')").run(s, cu);
+  d2.close();
+  const logoIn = async s => (await cust('/direct/' + s + '/agreements')).j.find(x => x.source === 'link').link_meta.logo;
+  assert.equal(await logoIn(s1), String(at), 'شعار المحل يصل مع بطاقة العرض');
+  assert.equal(await logoIn(s2), null, 'بطاقة محل بلا شعار ترجع null');
+
   // التقييمات: العميل بالاسم الأول فقط (خصوصية)، والمساعد (مؤسسة/شركة) باسمه كاملًا
   const prof = (await cust('/providers/' + s1)).j;
   const nameOf = txt => prof.reviews.find(r => r.comment === txt)?.name;
