@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 
 process.env.DB_FILE = join(tmpdir(), 'oauth-link-' + Date.now() + '.db');
 process.env.EMAIL_VERIFY_REQUIRED = '1';
+process.env.LAUNCH_CITIES = 'الدمام';
 
 let core, oauth;
 before(async () => {
@@ -58,4 +59,12 @@ test('مستخدم جديد يحتاج موافقة ثم يُنشأ مفعّلً
   const u = await oauth.resolveGoogleUser({sub: 'g-new-1', email, name: 'جديد'}, {age: true, terms: true});
   assert.equal(u.email_verified, 1);
   assert.equal(u.account_type, 'client');
+});
+
+test('محل أكّد بريده بجوجل يفتح مدينته كما لو أكّده بالرمز', async () => {
+  const email = 'shop-city@test.sa', id = addUser(email, false);
+  core.run("UPDATE users SET account_type='helper',helper_type='establishment',city='الخبر' WHERE id=?", id);
+  assert.equal(core.autoOpenCity(id), null, 'قبل التأكيد لا تُفتح'); assert.ok(!core.openCityOf('الخبر'));
+  await oauth.resolveGoogleUser({sub: 'g-city-1', email, name: 'محل'}, {});
+  assert.ok(core.openCityOf('الخبر'), 'بعد التأكيد تُفتح');
 });

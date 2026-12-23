@@ -1561,3 +1561,12 @@ body.dchat-mode .dc-sug{border-color:#e4def5;color:var(--g)}
 @media print{body.rg-print{margin:0!important;padding:0!important;background:#fff!important}body.rg-print>*:not(#rgSheet){display:none!important}
 body.rg-print #rgSheet{display:grid!important;grid-template-columns:85mm 85mm;grid-auto-rows:55mm;justify-content:center}
 #rgSheet img{display:block;width:85mm;height:55mm;outline:.15mm dashed #b9b3c9;outline-offset:-.075mm;break-inside:avoid}}
+/* صفحة تأكيد البريد: العنوان واضح، ثم الرمز، ثم المساعدة */
+.auth-head .vmail{font-size:17px;overflow-wrap:anywhere}
+.vmail b{color:var(--t)}
+.vhelp{margin-top:14px}
+.vhelp h2{margin:0;font-size:17px;color:var(--t)}
+.vhelp p{margin:0;color:var(--t);font-size:14px;line-height:1.8}
+.vhelp .vwarn{padding:10px 12px;border-radius:12px;background:var(--ml);font-weight:600}
+.vgo{display:grid;gap:10px}
+.vgo .gsi-box{min-height:44px}

@@ -1,6 +1,6 @@
 // تسجيل الدخول عبر Google. يُفعَّل فقط عند ضبط GOOGLE_CLIENT_ID على الخادم، ولا يحتوي الكود على أي سر.
 import crypto from 'node:crypto';
-import {route, get, run, err, str, hitOr429, hashAsync, startSession, TERMS_VERSION, notifySignup} from '../core.js';
+import {route, get, run, err, str, hitOr429, hashAsync, startSession, TERMS_VERSION, notifySignup, autoOpenCity} from '../core.js';
 
 let certCache = {at: 0, keys: []};
 const b64u = s => Buffer.from(s, 'base64url');
@@ -55,6 +55,7 @@ export async function resolveGoogleUser(p, b) {
         run('DELETE FROM sessions WHERE user_id=?', u.id);
         run('DELETE FROM push_subscriptions WHERE user_id=?', u.id);
         run('INSERT INTO audit_log(admin_id,action,detail) VALUES(?,?,?)', u.id, 'google_claim_unverified', `user:${u.id}`);
+        autoOpenCity(u.id);
         u = get('SELECT * FROM users WHERE id=?', u.id);
       }
       run('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)', key, String(u.id));
