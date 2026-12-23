@@ -22,5 +22,5 @@ test('لا أثر لشعار اليد القديم',()=>{
 test('صفحات الخصوصية والشروط تحمل الاسم الرسمي ورقمه، ولا يرجع النص القديم',()=>{
   const s=readFileSync(join(PUB,'app.js'),'utf8'),i=s.indexOf('const LEGAL='),legal=s.slice(i,s.indexOf('\n',i)),[terms,privacy]=legal.split('privacy:[[');
   for(const t of [terms,privacy]) for(const w of ['مؤسسة فني مصلح التجارية','7041294302']) assert.ok(t.includes(w),w);
-  assert.doesNotMatch(legal,/مؤسسة المساعد|مؤسسة مُصلح|7054975474|Render|أوهايو/);
+  assert.doesNotMatch(legal,/مؤسسة المساعد|مؤسسة مُصلح|7054975474|Render|أوهايو|almusaidgroup/);
 });

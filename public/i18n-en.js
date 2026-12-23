@@ -177,7 +177,7 @@ window.EN_DICT = {
  'أدخل الرمز المكوّن من 6 أرقام المرسل إلى':'Enter the 6-digit code sent to',
  'لم يصل الرمز؟':'Didn’t get the code?',
  'بريد Apple قد يرفض رسالة الرمز. الأسرع أن تكتب بريد Gmail بدلًا منه.':'Apple mail may refuse the code email. The fastest way is to use a Gmail address instead.',
- 'تأكد أن البريد أعلاه مكتوب صحيحًا حرفًا حرفًا، ثم ابحث عن «مُصلح» في صندوق هذا البريد نفسه، وفي «الرسائل غير المرغوب فيها» و«التحديثات».':'Check the address above letter by letter, then search that same mailbox for “almusaidgroup”, including Spam and Updates.',
+ 'تأكد أن البريد أعلاه مكتوب صحيحًا حرفًا حرفًا، ثم ابحث عن «مُصلح» في صندوق هذا البريد نفسه، وفي «الرسائل غير المرغوب فيها» و«التحديثات».':'Check the address above letter by letter, then search that same mailbox for “muslh.com”, including Spam and Updates.',
  'تعديل البريد':'Edit email',
  'البريد الصحيح':'Correct email',
  'كلمة المرور التي سجّلت بها':'The password you signed up with',
