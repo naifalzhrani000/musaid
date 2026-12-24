@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
+import {readFileSync} from 'node:fs';
 import {randomBytes, createHash} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {waitForHealth} from './itest/wait-ready.mjs';
@@ -36,7 +37,9 @@ test('الزيارة: من رجع من إعلان في اليوم نفسه يُ�
 });
 
 test('التسجيل: يُنسب إلى حملته، ومن راسل محلًا يُعدّ، والعادي والمحل خارج الحساب', async () => {
-  assert.equal((await register(TT)).status, 200); assert.equal((await register(TT)).status, 200);
+  const first = await register(TT), cookie = first.headers.getSetCookie().map(x => x.split(';')[0]).join('; ');
+  assert.equal(first.status, 200); assert.equal((await register(TT)).status, 200);
+  assert.equal((await (await fetch(BASE + '/me/export', {headers: {cookie}})).json()).profile.ad_campaign, 'dammam-1');   // نسخة بياناته تشمل ما حفظناه
   assert.equal((await register({})).status, 200);
   db(d => {
     const [a, b] = d.prepare("SELECT id FROM users WHERE ad_source='tiktok' ORDER BY id").all().map(r => r.id);
@@ -52,4 +55,14 @@ test('رابط عبث به أحد: لا يمنع التسجيل، ولا يُح�
   const rows = db(d => d.prepare('SELECT ad_source s,ad_campaign c FROM users ORDER BY id DESC LIMIT 2').all());
   assert.equal(rows[0].s, 'snapchat'); assert.equal(rows[0].c.length, 60); assert.doesNotMatch(rows[0].c, /[<>/]/);
   assert.equal(rows[1].s, null);
+});
+
+test('الرابط: الحملة فقط تُحسب إعلانًا، لا رابط الحساب في إنستقرام', () => {
+  const app = readFileSync(new URL('./public/app.js', import.meta.url), 'utf8');
+  const code = app.slice(app.indexOf('const AD_KEY='), app.indexOf('const adInfo='));
+  const read = search => new Function('location', 'localStorage', code + ';return adNow')({search}, {setItem() {}});
+  assert.deepEqual(read('?utm_source=tiktok&utm_campaign=dammam-1&ttclid=x'), {ad_source: 'tiktok', ad_campaign: 'dammam-1'});
+  assert.deepEqual(read('?ttclid=x'), {ad_source: 'tiktok', ad_campaign: ''});
+  assert.deepEqual(read('?ScCid=x'), {ad_source: 'snapchat', ad_campaign: ''});
+  for (const s of ['', '?ref=5', '?utm_source=ig&utm_medium=social&utm_content=link_in_bio&fbclid=x']) assert.equal(read(s), null);
 });
