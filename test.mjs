@@ -799,6 +799,9 @@ test('الإنتاج: صحة الخادم والمانيفست',async()=>{
 assert.equal((await fetch(B+'/healthz')).status,200);
 const m=await fetch(B+'/manifest.webmanifest');assert.equal(m.status,200);assert.equal((await m.json()).short_name,'مُصلح');
 assert.equal((await fetch(B+'/icon-192.png')).status,200);
+// الأيقونة: رابطها يتغير مع صورتها، والعناوين التي يطلبها سفاري من نفسه ترجع الصورة لا صفحة الموقع
+{const png=async u=>{const r=await fetch(B+u);assert.equal(r.headers.get('content-type'),'image/png',u);return Buffer.from(await r.arrayBuffer())},page=await (await fetch(B+'/')).text(),tab=/<link rel="icon" href="(\/logo\.png\?v=[0-9a-f]{16})">/.exec(page),home=/<link rel="apple-touch-icon" href="(\/icon-192\.png\?v=[0-9a-f]{16})">/.exec(page);assert.ok(tab&&home,'روابط الأيقونات تحمل بصمة الصورة');
+assert.ok((await png(tab[1])).equals(await png('/favicon.ico')));for(const u of ['/apple-touch-icon.png','/apple-touch-icon-precomposed.png','/apple-touch-icon-120x120.png'])assert.ok((await png(home[1])).equals(await png(u)),u)}
 });
 
 test('الدفع: لا يُسجَّل سداد على اتفاق غير قائم، ولا يُلغى اتفاق مدفوع',async()=>{
