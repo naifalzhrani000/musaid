@@ -11,7 +11,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import {pushEndpointOk} from '../push-crypto.js';
-import {rateOk, rateFull, knownDevice, devCookie, openDues, notifySignup, hashAsync, checkAsync, pushTest, pushCfg, pushKeyProblem, macOf, route, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, chatUnreadOf, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, PV, TERMS_VERSION, VERIFY_REQUIRED, cleanSections, hesc, issueVerify, own, pledgeBody, resolveSkills, saveSections, saveSpecialties, sendMail, sha, hitOr429, hx, otpCode, otpLocked, otpFail} from '../core.js';
+import {rateOk, rateFull, knownDevice, devCookie, openDues, notifySignup, hashAsync, checkAsync, pushTest, pushCfg, pushKeyProblem, macOf, route, PORT, db, all, normAr, seedSkills, seedSections, err, tx, related, hash, check, notify, chatUnreadOf, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, PV, TERMS_VERSION, VERIFY_REQUIRED, cleanSections, hesc, issueVerify, own, pledgeBody, resolveSkills, saveSections, saveSpecialties, sendMail, sha, hitOr429, hx, otpCode, otpLocked, otpFail} from '../core.js';
 
 const normPhoneInput=v=>String(v||'').replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-0x660)).replace(/[۰-۹]/g,d=>String(d.charCodeAt(0)-0x6f0)).replace(/[\s-]/g,'');
 const checkPhone=v=>{const p=normPhoneInput(v);if(!/^\d+$/.test(p))throw err(400,'رقم الجوال يجب أن يحتوي على أرقام فقط');if(p.length!==10)throw err(400,'رقم الجوال يجب أن يكون 10 أرقام بالضبط');if(!p.startsWith('05'))throw err(400,'رقم الجوال يجب أن يبدأ بـ 05');return p};
@@ -29,6 +29,19 @@ const passOf=uid=>get('SELECT pass FROM users WHERE id=?',uid).pass;
 const passGate=uid=>{if(!rateOk('pw|'+uid,10))throw err(429,'محاولات كثيرة، جرّب لاحقًا')};
 const phoneTaken=(phone,id=0)=>!!get("SELECT 1 x FROM users WHERE phone=? AND id<>? AND pass<>'!'",phone,id);
 export {checkPhone, crNumber, PHONE_TAKEN, phoneTaken};
+// الزائر يصير حسابًا مكتملًا برقمه نفسه. وإن سُجّل جواله في حساب مكتمل آخر تُرك فارغًا، ويطلبه الموقع منه لاحقًا
+export const completeGuest=(u,b,email,pass,verified)=>run("UPDATE users SET email=?,pass=?,email_verified=?,phone=?,age_ok=1,terms_version=?,terms_at=datetime('now'),marketing_opt_in=?,marketing_opt_in_at=? WHERE id=?",email,pass,verified?1:0,phoneTaken(u.phone,u.id)?null:u.phone,TERMS_VERSION,b.marketing===true?1:0,b.marketing===true?new Date().toISOString():null,u.id);
+// زائر له حساب سابق: تنتقل محادثاته ومهامه إليه ثم يُحذف حساب الزائر. اختبار guest-signup يكشف أي جدول جديد يشير إلى users ولم يُذكر هنا
+export const GUEST_MOVES=['direct_messages.from_id','direct_messages.to_id','agreements.a_id','agreements.b_id','agreement_cancellations.by_id','ratings.rater_id','ratings.ratee_id','tasks.client_id','bookings.client_id','user_follows.follower_id','user_follows.followed_id','notifications.user_id','attachments.user_id','push_subscriptions.user_id','points_ledger.user_id','reports.reporter_id','blocks.blocker_id','blocks.blocked_id','store_visits.viewer_id'];
+export const GUEST_DROPS=['sessions','verify_codes','reset_codes','password_resets','verify_tokens'];
+export const mergeGuest=(from,to)=>tx(()=>{if(related(from,to))throw err(409,'هذا حساب المحل الذي راسلته. سجّل بحساب آخر');
+for(const t of GUEST_DROPS)run(`DELETE FROM ${t} WHERE user_id=?`,from);
+for(const m of GUEST_MOVES){const[t,c]=m.split('.');run(`UPDATE OR IGNORE ${t} SET ${c}=? WHERE ${c}=?`,to,from);run(`DELETE FROM ${t} WHERE ${c}=?`,from)}
+run("UPDATE OR IGNORE reports SET target_id=? WHERE type='user' AND target_id=?",to,from);
+run("DELETE FROM settings WHERE key=? OR (key LIKE 'chatread:%' AND (key LIKE ? OR key LIKE ?))",'avatar:'+from,`chatread:${from}:%`,`chatread:%:${from}`);
+run('DELETE FROM users WHERE id=?',from)});
+// أنهى مهمته ولم يسجّل: الواجهة تعرض له نافذة تسجيل لا تُغلق
+const mustSignup=id=>!!get("SELECT 1 x FROM agreements WHERE (a_id=? OR b_id=?) AND task_state IN ('finish_requested','done') LIMIT 1",id,id);
 // region: رمز المنطقة من بطاقة المشرف. يجعل الحساب حساب محل، ويحدد مدينته، وينسبه إلى المنطقة ومشرفها
 // نطاقات بريد تُكتب خطأ كثيرًا: الرمز لا يصل إليها أبدًا، فنقترح الصحيح قبل الحفظ
 const MAIL_TYPOS={'gmail.com':'gnail.com gamil.com gmial.com gmai.com gmal.com gmil.com gmaill.com gimail.com gemail.com gmail.con gmail.co gmail.cm gmail.om','hotmail.com':'hotmial.com hotmal.com hotmai.com hotmil.com homail.com hotmaill.com hotmail.con hotmail.co','outlook.com':'outlok.com outlock.com outloo.com outlook.con outlook.co','icloud.com':'iclod.com icoud.com iclould.com icloude.com icloud.con icloud.co','yahoo.com':'yaho.com yahooo.com yhoo.com yahoo.con'};
@@ -47,17 +60,19 @@ route('POST','/shops/(\\d+)/scan',c=>{hitOr429('scan|'+c.net,120);const shop=get
 // حدود الدخول: 8 لكل بريد من الشبكة نفسها و40 لكل شبكة خلال 15 دقيقة، و30 محاولة خاطئة في الساعة للحساب الواحد من كل الشبكات.
 // جهاز سبق أن دخل الحساب له عداده الخاص، فلا يُقفَل صاحب الحساب بمحاولات غيره
 const LOGIN_ACCOUNT_MAX=Math.max(8,+process.env.LOGIN_ACCOUNT_MAX||30),NO_PASS=hash(crypto.randomBytes(12).toString('hex'));
-route('POST','/login',async c=>{const email=String(c.b.email||'').trim().toLowerCase().slice(0,120),k=c.net+'|'+email;let f=get('SELECT n,t FROM login_attempts WHERE k=?',k)||{n:0,t:Date.now()};if(Date.now()-f.t>9e5)f={n:0,t:Date.now()};
+// يستعملها الدخول، والزائر الذي يسجّل ببريد له حساب سابق، فلا يتجاوز أحدهما حد المحاولات
+const signIn=async(c,mail,password)=>{const email=String(mail||'').trim().toLowerCase().slice(0,120),k=c.net+'|'+email;let f=get('SELECT n,t FROM login_attempts WHERE k=?',k)||{n:0,t:Date.now()};if(Date.now()-f.t>9e5)f={n:0,t:Date.now()};
 if(f.n>=8)throw err(429,'محاولات كثيرة، حاول بعد قليل');const ipK=c.net+'|*',fi=get('SELECT n,t FROM login_attempts WHERE k=?',ipK);if(fi&&fi.n>=40&&Date.now()-fi.t<9e5)throw err(429,'محاولات كثيرة من هذا الجهاز، حاول بعد قليل');const u=get('SELECT * FROM users WHERE email=?',email);
 const acK=(u&&knownDevice(c,u.id)?'acctk|':'acct|')+email,fr=get('SELECT n,t FROM login_attempts WHERE k=?',acK),fa=fr&&Date.now()-fr.t<36e5?fr:{n:0,t:Date.now()};if(fa.n>=LOGIN_ACCOUNT_MAX)throw err(429,'محاولات خاطئة كثيرة على هذا الحساب. حاول بعد ساعة، أو استعد كلمة المرور');
 // نحجز المحاولة قبل التحقق: التحقق غير متزامن، فبدون الحجز المسبق يمكن لطلبات متوازية تجاوز حد المحاولات
 const fi2=fi&&Date.now()-fi.t<9e5?fi:{n:0,t:Date.now()};run('INSERT INTO login_attempts(k,n,t) VALUES(?,?,?) ON CONFLICT(k) DO UPDATE SET n=excluded.n,t=excluded.t',k,f.n+1,f.t);run('INSERT INTO login_attempts(k,n,t) VALUES(?,?,?) ON CONFLICT(k) DO UPDATE SET n=excluded.n,t=excluded.t',ipK,fi2.n+1,fi2.t);run('INSERT INTO login_attempts(k,n,t) VALUES(?,?,?) ON CONFLICT(k) DO UPDATE SET n=excluded.n,t=excluded.t',acK,fa.n+1,fa.t);
 // بريد غير مسجّل يأخذ الوقت نفسه (NO_PASS)، فلا يكشف زمن الرد وجود الحساب
-if(!(await checkAsync(String(c.b.password||''),u?u.pass:NO_PASS))||!u)throw err(401,'البريد أو كلمة المرور غير صحيحة');
+if(!(await checkAsync(String(password||''),u?u.pass:NO_PASS))||!u)throw err(401,'البريد أو كلمة المرور غير صحيحة');
 run('UPDATE login_attempts SET n=MAX(0,n-1) WHERE k IN (?,?)',ipK,acK); // نجح الدخول: لا يُحسب على عداد الشبكة ولا عداد الحساب
-if(!u.active)throw err(403,'الحساب معطّل');run('DELETE FROM login_attempts WHERE k=?',k);startSession(c.res,u.id);return{ok:1}});
+if(!u.active)throw err(403,'الحساب معطّل');run('DELETE FROM login_attempts WHERE k=?',k);return u};
+route('POST','/login',async c=>{const u=await signIn(c,c.b.email,c.b.password);if(c.u?.guest&&!related(c.u.id,u.id))mergeGuest(c.u.id,u.id);startSession(c.res,u.id);return{ok:1}});
 route('POST','/logout',c=>{run('DELETE FROM sessions WHERE token=?',sha(c.tok||''));return{ok:1}});
-route('GET','/me',c=>{const cities={gate:cityGate(),open:openedCities(),all:SA_CITIES};return c.u?{user:c.u,supervisor:supAssignments(c.u).length>0,unread:get('SELECT COUNT(*) n FROM notifications WHERE user_id=? AND read=0',c.u.id).n,chatUnread:chatUnreadOf(c.u.id),city_status:cityStatus(c.u),cities}:{user:null,cities}});
+route('GET','/me',c=>{const cities={gate:cityGate(),open:openedCities(),all:SA_CITIES};return c.u?{user:c.u.guest?{...c.u,must_signup:mustSignup(c.u.id)}:c.u,supervisor:supAssignments(c.u).length>0,unread:get('SELECT COUNT(*) n FROM notifications WHERE user_id=? AND read=0',c.u.id).n,chatUnread:chatUnreadOf(c.u.id),city_status:cityStatus(c.u),cities}:{user:null,cities}});
 route('POST','/me/location',c=>{const u=need(c);if(c.b.clear){run('UPDATE users SET lat=NULL,lng=NULL WHERE id=?',u.id);if(u.account_type==='helper')run('UPDATE users SET map_url=NULL WHERE id=?',u.id);return{ok:1,cleared:1}}
 const lat=Number(c.b.lat),lng=Number(c.b.lng);if(!Number.isFinite(lat)||!Number.isFinite(lng)||lat<-90||lat>90||lng<-180||lng>180)throw err(400,'إحداثيات الموقع غير صالحة');
 const la=Math.round(lat*1e5)/1e5,ln=Math.round(lng*1e5)/1e5;run('UPDATE users SET lat=?,lng=? WHERE id=?',la,ln,u.id);
@@ -143,16 +158,17 @@ run('DELETE FROM reset_codes WHERE user_id=?',u.id);const tok=crypto.randomBytes
 route('POST','/verify-email',c=>tx(()=>{const tok=String(c.b.token||'');if(!/^[0-9a-f]{64}$/.test(tok))throw err(400,'الرابط غير صالح أو منتهي');const r=get("SELECT user_id FROM verify_tokens WHERE token_hash=? AND used=0 AND expires_at>datetime('now')",sha(tok));if(!r)throw err(400,'الرابط غير صالح أو منتهي');run('UPDATE users SET email_verified=1 WHERE id=?',r.user_id);run('UPDATE verify_tokens SET used=1 WHERE user_id=?',r.user_id);autoOpenCity(r.user_id);return{ok:1}}));
 route('POST','/me/marketing',c=>{const u=need(c);const on=!!c.b.enabled;run('UPDATE users SET marketing_opt_in=?,marketing_opt_in_at=? WHERE id=?',on?1:0,on?new Date().toISOString():null,u.id);return{ok:1,marketing:on}});
 route('POST','/me/notify',c=>{const u=need(c);run('UPDATE users SET notify_email=? WHERE id=?',c.b.enabled?1:0,u.id);return{ok:1}});
-// الزائر يكمل حسابه من هنا: يضيف بريده ويختار كلمة مروره لأول مرة، وتبدأ له جلسة عادية
+// الزائر يسجّل من هنا ببريد وكلمة مرور، وتبدأ له جلسة عادية. بريد له حساب سابق: كلمة مروره الصحيحة تنقل محادثات الزائر إليه
 route('POST','/me/email',async c=>{const u=need(c),email=String(c.b.email||'').trim().toLowerCase();passGate(u.id);
-if(u.guest)str(c.b.password,8,100,'كلمة المرور');else if(!await checkAsync(String(c.b.password||''),passOf(u.id)))throw err(401,'كلمة المرور غير صحيحة');
+if(u.guest){str(c.b.password,8,100,'كلمة المرور');if(!c.b.terms)throw err(400,'يجب قبول الشروط وسياسة الخصوصية');if(!c.b.age)throw err(400,'التسجيل متاح لمن عمره 18 سنة فأكثر')}else if(!await checkAsync(String(c.b.password||''),passOf(u.id)))throw err(401,'كلمة المرور غير صحيحة');
 if(email.length>120||!/^[^\s@<>\"'`]+@[^\s@<>\"'`]+\.[^\s@<>\"'`]+$/.test(email))throw err(400,'البريد الإلكتروني غير صالح');
 if(email===u.email)return{ok:1};
 mailTypo(email);
-if(get('SELECT 1 x FROM users WHERE email=? AND id!=?',email,u.id))throw err(409,'تعذّر استخدام هذا البريد. جرّب بريدًا آخر أو تواصل مع الدعم');
+if(get('SELECT 1 x FROM users WHERE email=? AND id!=?',email,u.id)){if(!u.guest)throw err(409,'تعذّر استخدام هذا البريد. جرّب بريدًا آخر أو تواصل مع الدعم');
+const old=await signIn(c,email,c.b.password).catch(e=>{throw e.s===401?err(401,'تعذّر التسجيل بهذا البريد. إن كان لديك حساب به فاكتب كلمة مروره، أو استخدم بريدًا آخر'):e});mergeGuest(u.id,old.id);startSession(c.res,old.id);return{ok:1,mailed:!!old.email_verified||!VERIFY_REQUIRED||await issueVerify(old.id,email)}}
 hitOr429('chmail|'+u.id,5); // كل تغيير يرسل رمزًا إلى عنوان يختاره المستخدم
-const first=u.guest?await hashAsync(String(c.b.password)):null;if(first&&phoneTaken(u.phone,u.id))throw err(409,PHONE_TAKEN);
-tx(()=>{if(first)run('UPDATE users SET pass=? WHERE id=?',first,u.id);run('UPDATE users SET email=?,email_verified=? WHERE id=?',email,VERIFY_REQUIRED?0:1,u.id);run('DELETE FROM sessions WHERE user_id=? AND token!=?',u.id,first?'':sha(c.tok||''));run('UPDATE verify_tokens SET used=1 WHERE user_id=?',u.id)});
+const first=u.guest?await hashAsync(String(c.b.password)):null;
+tx(()=>{if(first)completeGuest(u,c.b,email,first,!VERIFY_REQUIRED);else run('UPDATE users SET email=?,email_verified=? WHERE id=?',email,VERIFY_REQUIRED?0:1,u.id);run('DELETE FROM sessions WHERE user_id=? AND token!=?',u.id,first?'':sha(c.tok||''));run('UPDATE verify_tokens SET used=1 WHERE user_id=?',u.id)});
 if(first)startSession(c.res,u.id);const oldEmail=u.email;if(u.email_verified)sendMail(oldEmail,'تم تغيير بريد حسابك - مُصلح','<div dir="rtl"><p>تم تغيير البريد الإلكتروني لحسابك في مُصلح.</p><p>إذا لم تكن أنت من قام بذلك، تواصل مع الدعم فورًا.</p></div>').catch(()=>{});
 const mailed=VERIFY_REQUIRED?await issueVerify(u.id,email):true;return{ok:1,mailed}});
 route('POST','/me/resend-verification',async c=>{const u=need(c);if(u.email_verified)return{ok:1};if(u.guest)throw err(400,'أضف بريدك أولًا');if(otpLocked('verify',u.id))throw err(429,'محاولات خاطئة كثيرة اليوم، حاول بعد 24 ساعة');try{hitOr429('vr|'+u.id,3)}catch{throw err(429,'طلبت الرمز كثيرًا، جرّب لاحقًا')}if(!await issueVerify(u.id,u.email))throw err(503,'تعذّر إرسال البريد الآن، حاول بعد قليل');return{ok:1}});

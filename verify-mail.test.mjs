@@ -104,9 +104,9 @@ test('الزائر يكمل حسابه: بريد وكلمة مرور ثم رمز
   const session = () => db.prepare('SELECT COUNT(*) n,MAX(exp) exp FROM sessions WHERE user_id=?').get(id), days = () => (session().exp - Date.now()) / 864e5;
   assert.ok(days() > 29, 'جلسة الزائر 30 يومًا'); await c('/direct/' + s.id, 'POST', {body: 'قبل التسجيل'});
   assert.equal((await c('/me/email', 'POST', {email: 'g2@v.sa', password: '123'})).s, 400);
-  assert.equal((await c('/me/email', 'POST', {email: 'gshop2@v.sa', password: PASS})).s, 409);
+  assert.equal((await c('/me/email', 'POST', {email: 'gshop2@v.sa', password: 'Other-Pass-1', terms: 1, age: 1})).s, 401);
   assert.equal((await c('/me')).j.user.guest, 1, 'المحاولة الفاشلة لا تغيّر شيئًا');
-  const done = await c('/me/email', 'POST', {email: 'G2@v.sa', password: PASS}); assert.deepEqual([done.s, done.j.mailed], [200, true]);
+  const done = await c('/me/email', 'POST', {email: 'G2@v.sa', password: PASS, terms: 1, age: 1}); assert.deepEqual([done.s, done.j.mailed], [200, true]);
   const me = (await c('/me')).j.user; assert.deepEqual([me.id, me.guest, me.email, me.email_verified], [id, 0, 'g2@v.sa', 0]);
   assert.equal(session().n, 1); assert.ok(days() < 8, 'جلسة عادية بعد إكمال الحساب');
   assert.equal((await c('/verify-code', 'POST', {code: await codeOf('g2@v.sa')})).s, 200);
@@ -120,8 +120,6 @@ test('جوال الزائر غير مؤكد: لا يحجز الرقم على ص�
   const b = await guest('0572000003'); assert.equal(b.r.s, 200); assert.deepEqual((await b.c('/chats')).j, []);
   const own = client(); assert.equal((await own('/register', 'POST', {name: 'صاحب الرقم', email: 'own3@v.sa', password: PASS, terms: 1, age: 1, phone: '0572000003', city: 'الدمام'})).s, 200);
   const late = await guest('0572000003'); assert.equal(late.r.s, 400); assert.match(late.r.j.error, /سجّل الدخول/);
-  assert.equal((await a.c('/me/email', 'POST', {email: 'g3@v.sa', password: PASS})).s, 409, 'الرقم صار لحساب مكتمل');
-  assert.equal((await a.c('/me')).j.user.guest, 1);
 });
 
 test('بدء الزائر: الشروط والعمر والجوال لازمة، ولا يصير محلًا، ولكل رقم 5 مرات في الساعة', async () => {

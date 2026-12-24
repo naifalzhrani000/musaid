@@ -2,6 +2,7 @@
 import crypto from 'node:crypto';
 import {route, get, run, err, str, hitOr429, hashAsync, startSession, TERMS_VERSION, notifySignup, autoOpenCity} from '../core.js';
 import {saveAdSource} from './visits.js';
+import {completeGuest, mergeGuest} from './account.js';
 
 let certCache = {at: 0, keys: []};
 const b64u = s => Buffer.from(s, 'base64url');
@@ -39,7 +40,8 @@ async function verifyGoogle(cred) {
 route('GET', '/auth/config', () => ({google: process.env.GOOGLE_CLIENT_ID || null}));
 
 // اختيار الحساب بعد التحقق من رمز Google. مُصدَّرة كي تُختبر دون اتصال بـ Google
-export async function resolveGoogleUser(p, b) {
+// guest: زائر راسل محلًا باسمه وجواله. حساب Google الجديد يكمل حسابه نفسه، فتبقى محادثته
+export async function resolveGoogleUser(p, b, guest) {
   const key = 'oauth:google:' + p.sub;
   const link = get('SELECT value FROM settings WHERE key=?', key);
   let u = link ? get('SELECT * FROM users WHERE id=?', +link.value) : null;
@@ -68,12 +70,15 @@ export async function resolveGoogleUser(p, b) {
       if (name.length < 2) name = String(p.email).split('@')[0].slice(0, 60);
       if (name.length < 2) name = 'مستخدم';
       const pass = await hashAsync(crypto.randomBytes(32).toString('hex'));
-      const id = Number(run('INSERT INTO users(name,email,pass,city,role,account_type,email_verified) VALUES(?,?,?,?,?,?,?)', name, email, pass, '', 'user', 'client', 1).lastInsertRowid);
-      run("UPDATE users SET age_ok=1,terms_version=?,terms_at=datetime('now') WHERE id=?", TERMS_VERSION, id);
-      run('UPDATE users SET marketing_opt_in=?,marketing_opt_in_at=? WHERE id=?', b.marketing === true ? 1 : 0, b.marketing === true ? new Date().toISOString() : null, id);
+      const id = guest ? guest.id : Number(run('INSERT INTO users(name,email,pass,city,role,account_type,email_verified) VALUES(?,?,?,?,?,?,?)', name, email, pass, '', 'user', 'client', 1).lastInsertRowid);
+      if (guest) { completeGuest(guest, b, email, pass, 1); run('DELETE FROM sessions WHERE user_id=?', id); }
+      else {
+        run("UPDATE users SET age_ok=1,terms_version=?,terms_at=datetime('now') WHERE id=?", TERMS_VERSION, id);
+        run('UPDATE users SET marketing_opt_in=?,marketing_opt_in_at=? WHERE id=?', b.marketing === true ? 1 : 0, b.marketing === true ? new Date().toISOString() : null, id);
+        saveAdSource(id, b);
+        notifySignup(id, 'google');
+      }
       run('INSERT INTO settings(key,value) VALUES(?,?)', key, String(id));
-      saveAdSource(id, b);
-      notifySignup(id, 'google');
       u = get('SELECT * FROM users WHERE id=?', id);
     }
   }
@@ -83,8 +88,9 @@ export async function resolveGoogleUser(p, b) {
 
 route('POST', '/auth/google', async c => {
   hitOr429('gg|' + c.net, 30);
-  const u = await resolveGoogleUser(await verifyGoogle(c.b.credential), c.b);
+  const guest = c.u?.guest ? c.u : null, u = await resolveGoogleUser(await verifyGoogle(c.b.credential), c.b, guest);
   if (u.consent_required) return u;
+  if (guest && u.id !== guest.id) mergeGuest(guest.id, u.id);
   startSession(c.res, u.id);
   return {ok: 1};
 });
