@@ -6,7 +6,7 @@ import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import {route, cityRecheck, syncCashHold, matchSections, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, hitOr429, DB_PATH, RESTORE_PENDING, can, helperOf, ensureCommission, cityCoverage, cityOpen, safeLink, vacuumTo, sendMail, hx} from '../core.js';
+import {route, cityRecheck, syncCashHold, matchSections, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, hitOr429, DB_PATH, RESTORE_PENDING, can, helperOf, ensureCommission, cityCoverage, cityOpen, safeLink, vacuumTo, sendMail, realMail, hx} from '../core.js';
 import {ASSIST_CITIES} from '../../data.js';
 import {visitorsSummary,visitorsTrend,ksaDay} from './visits.js';
 import {snapshot as perfSnapshot} from '../metrics.js';
@@ -53,7 +53,7 @@ route('POST','/admin/sections/(\\d+)/keywords',c=>{const a=adm(c),cat=get('SELEC
 route('GET','/admin/audit',c=>{adm(c);return all("SELECT a.id,a.action,a.detail,a.at,u.name admin FROM audit_log a LEFT JOIN users u ON u.id=a.admin_id ORDER BY a.id DESC LIMIT 200")});
 route('POST','/admin/users/(\\d+)/role',c=>{const a=adm(c),id=+c.p[0],role=c.b.role;if(!['user','admin'].includes(role))throw err(400,'دور غير صالح');if(id===a.id)throw err(400,'لا يمكنك تغيير دورك بنفسك');const t=get('SELECT id,role FROM users WHERE id=?',id);if(!t)throw err(404,'المستخدم غير موجود');guardAdmin(a,t);
 const why=str(c.b.reason,3,300,'السبب');run('UPDATE users SET role=? WHERE id=?',role,id);audit(a.id,'role',`${id}:${role}:${why}`);return{ok:1}});
-route('POST','/admin/users/(\\d+)/password',c=>{const a=adm(c),id=+c.p[0],t=get('SELECT id,role FROM users WHERE id=?',id);if(!t)throw err(404,'المستخدم غير موجود');guardAdmin(a,t);const pw=str(c.b.password,8,100,'كلمة المرور'),why=str(c.b.reason,3,300,'السبب');
+route('POST','/admin/users/(\\d+)/password',c=>{const a=adm(c),id=+c.p[0],t=get("SELECT id,role,(pass='!') guest FROM users WHERE id=?",id);if(!t)throw err(404,'المستخدم غير موجود');guardAdmin(a,t);if(t.guest)throw err(400,'هذا العميل لم يضف بريده بعد، فلا تنفعه كلمة مرور');const pw=str(c.b.password,8,100,'كلمة المرور'),why=str(c.b.reason,3,300,'السبب');
 run('UPDATE users SET pass=? WHERE id=?',hash(pw),id);run('DELETE FROM sessions WHERE user_id=?',id);audit(a.id,'password_reset',`${id}:${why}`);notify(id,'تم تغيير كلمة مرورك بواسطة الإدارة، سجّل دخولك بالكلمة الجديدة','#/login');return{ok:1}});
 route('POST','/admin/broadcast',c=>tx(()=>{const a=adm(c),text=str(c.b.text,5,500,'النص'),link=safeLink(c.b.link||'#/');if(!link)throw err(400,'رابط الإشعار يجب أن يبدأ بـ #/');const aud=['all','helpers','clients'].includes(c.b.audience)?c.b.audience:'all';const where=aud==='helpers'?" AND account_type='helper'":aud==='clients'?" AND account_type!='helper'":'';const us=all('SELECT id FROM users WHERE active=1'+where);us.forEach(x=>notify(x.id,text,link));audit(a.id,'broadcast',`${aud}:${us.length}:${text.slice(0,80)}`);return{sent:us.length,audience:aud}}));
 route('GET','/admin/broadcasts',c=>{adm(c);return all("SELECT a.id,a.detail,a.at,u.name admin FROM audit_log a LEFT JOIN users u ON u.id=a.admin_id WHERE a.action='broadcast' ORDER BY a.id DESC LIMIT 100").map(r=>{const [aud,n,...t]=String(r.detail||'').split(':');return{id:r.id,audience:aud,sent:Number(n)||0,text:t.join(':'),at:r.at,admin:r.admin}})});
@@ -349,7 +349,7 @@ route('GET','/admin/export',c=>{
   const type=String(c.q?.type||'');
   let head,rows;
   if(type==='orders'){head=['رقم الطلب','الوصف','المبلغ','الحالة','تاريخ الإنشاء','آخر تحديث'];rows=all('SELECT id,description,amount,status,created_at,updated_at FROM agreements ORDER BY id DESC LIMIT 5000').map(r=>[r.id,r.description,r.amount,r.status,r.created_at,r.updated_at])}
-  else if(type==='users'){head=['الرقم','الاسم','البريد','المدينة','النوع','الحالة','تاريخ التسجيل'];rows=all('SELECT id,name,email,city,account_type,active,created_at FROM users ORDER BY id DESC LIMIT 5000').map(r=>[r.id,r.name,r.email,r.city,r.account_type,r.active?'مفعل':'موقوف',r.created_at])}
+  else if(type==='users'){head=['الرقم','الاسم','البريد','المدينة','النوع','الحالة','تاريخ التسجيل'];rows=all('SELECT id,name,email,city,account_type,active,created_at FROM users ORDER BY id DESC LIMIT 5000').map(r=>[r.id,r.name,realMail(r.email),r.city,r.account_type,r.active?'مفعل':'موقوف',r.created_at])}
   else throw err(400,'نوع التصدير غير صالح');
   const csv='\ufeff'+[head,...rows].map(r=>r.map(csvEsc).join(',')).join('\r\n');
   return{raw:Buffer.from(csv,'utf8'),mime:'text/csv; charset=utf-8'};

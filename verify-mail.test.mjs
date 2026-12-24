@@ -79,3 +79,59 @@ test('رسالة «تواصل معنا» تصل إلى بريد الدعم، و�
   await join1('plain@v.sa'); await codeOf('plain@v.sa');
   assert.equal(mails('plain@v.sa')[0].reply_to, undefined, 'رسائل الموقع الأخرى كما كانت');
 });
+
+// الزائر يراسل محلًا باسمه وجواله، ويكمل حسابه عند ضغط «إنهاء المهمة»
+const guest = async (phone, extra = {}) => { const c = client(), r = await c('/register', 'POST', {guest: 1, name: 'زائر الإعلان', phone, terms: true, age: true, city: 'الدمام', ...extra}); return {c, r}; };
+const shopOf = async key => { const {c} = await join1(key + '@v.sa'); db.prepare("UPDATE users SET account_type='helper',helper_type='establishment',email_verified=1 WHERE email=?").run(key + '@v.sa'); return {c, id: (await c('/me')).j.user.id}; };
+
+test('الزائر ينهي المهمة قبل أن يسجّل: العمولة تُحسب، وبريده الوهمي لا يُعرض ولا يُراسَل', async () => {
+  const s = await shopOf('gshop1'), {c, r} = await guest('0572000001'); assert.equal(r.s, 200);
+  const me = (await c('/me')).j.user; assert.deepEqual([me.guest, me.email, me.email_verified, me.account_type, me.city], [1, '', 0, 'client', 'الدمام']);
+  assert.equal((await c('/direct/' + s.id, 'POST', {body: 'عندي تسريب'})).s, 200);
+  assert.equal((await s.c('/direct/' + me.id, 'POST', {body: 'أجيك الآن'})).s, 200);
+  const t = await s.c('/direct/' + me.id + '/start-task', 'POST'); assert.equal(t.s, 200);
+  assert.equal((await s.c('/agreements/' + t.j.id + '/arrived', 'POST')).s, 200);
+  assert.equal((await c('/agreements/' + t.j.id + '/finish-task', 'POST')).s, 200);
+  const l = await s.c('/agreements/' + t.j.id + '/labor', 'POST', {labor: 200}); assert.deepEqual([l.s, l.j.fee], [200, 20]);
+  const rate = await c('/agreements/' + t.j.id + '/rate', 'POST', {stars: 5}); assert.equal(rate.s, 403); assert.match(rate.j.error, /أكمل حسابك/);
+  for (const [who, path] of [[c, '/me'], [c, '/me/export'], [s.c, '/chats'], [s.c, '/agreements/' + t.j.id]]) { const x = await who(path); assert.equal(x.s, 200, path); assert.doesNotMatch(JSON.stringify(x.j), /\.invalid/, path); }
+  assert.equal((await c('/me/resend-verification', 'POST')).s, 400, 'لا رمز بلا بريد');
+  await new Promise(r => setTimeout(r, 300)); assert.doesNotMatch(readFileSync(MAILS, 'utf8'), /\.invalid/);
+});
+
+test('الزائر يكمل حسابه: بريد وكلمة مرور ثم رمز، ومحادثاته تبقى معه', async () => {
+  const s = await shopOf('gshop2'), {c} = await guest('0572000002'), id = (await c('/me')).j.user.id;
+  const session = () => db.prepare('SELECT COUNT(*) n,MAX(exp) exp FROM sessions WHERE user_id=?').get(id), days = () => (session().exp - Date.now()) / 864e5;
+  assert.ok(days() > 29, 'جلسة الزائر 30 يومًا'); await c('/direct/' + s.id, 'POST', {body: 'قبل التسجيل'});
+  assert.equal((await c('/me/email', 'POST', {email: 'g2@v.sa', password: '123'})).s, 400);
+  assert.equal((await c('/me/email', 'POST', {email: 'gshop2@v.sa', password: PASS})).s, 409);
+  assert.equal((await c('/me')).j.user.guest, 1, 'المحاولة الفاشلة لا تغيّر شيئًا');
+  const done = await c('/me/email', 'POST', {email: 'G2@v.sa', password: PASS}); assert.deepEqual([done.s, done.j.mailed], [200, true]);
+  const me = (await c('/me')).j.user; assert.deepEqual([me.id, me.guest, me.email, me.email_verified], [id, 0, 'g2@v.sa', 0]);
+  assert.equal(session().n, 1); assert.ok(days() < 8, 'جلسة عادية بعد إكمال الحساب');
+  assert.equal((await c('/verify-code', 'POST', {code: await codeOf('g2@v.sa')})).s, 200);
+  const other = client(); assert.equal((await other('/login', 'POST', {email: 'g2@v.sa', password: PASS})).s, 200);
+  assert.match(JSON.stringify((await other('/chats')).j), /قبل التسجيل/);
+  assert.equal((await c('/me/email', 'POST', {email: 'g2b@v.sa', password: 'Wrong-Pass-1'})).s, 401, 'بعد الإكمال تُطلب كلمة المرور الحالية');
+});
+
+test('جوال الزائر غير مؤكد: لا يحجز الرقم على صاحبه، ولا يفتح محادثات زائر آخر', async () => {
+  const s = await shopOf('gshop3'), a = await guest('0572000003'); await a.c('/direct/' + s.id, 'POST', {body: 'رسالة الأول'});
+  const b = await guest('0572000003'); assert.equal(b.r.s, 200); assert.deepEqual((await b.c('/chats')).j, []);
+  const own = client(); assert.equal((await own('/register', 'POST', {name: 'صاحب الرقم', email: 'own3@v.sa', password: PASS, terms: 1, age: 1, phone: '0572000003', city: 'الدمام'})).s, 200);
+  const late = await guest('0572000003'); assert.equal(late.r.s, 400); assert.match(late.r.j.error, /سجّل الدخول/);
+  assert.equal((await a.c('/me/email', 'POST', {email: 'g3@v.sa', password: PASS})).s, 409, 'الرقم صار لحساب مكتمل');
+  assert.equal((await a.c('/me')).j.user.guest, 1);
+});
+
+test('بدء الزائر: الشروط والعمر والجوال لازمة، ولا يصير محلًا، ولكل رقم 5 مرات في الساعة', async () => {
+  for (const bad of [{terms: false}, {age: false}, {phone: '123'}, {name: ''}]) assert.equal((await guest('0572000004', bad)).r.s, 400, JSON.stringify(bad));
+  const g = await guest('0572000004', {account_type: 'helper', helper_type: 'company'}); assert.equal((await g.c('/me')).j.user.account_type, 'client');
+  const got = []; for (let i = 0; i < 6; i++) got.push((await guest('0572000005')).r.s); assert.deepEqual(got, [200, 200, 200, 200, 200, 429]);
+});
+
+test('حذف الحساب: الزائر بكلمة «حذف» وحدها، والحساب المكتمل بكلمة مروره', async () => {
+  const {c} = await guest('0572000006'); assert.equal((await c('/me/delete', 'POST', {})).s, 400);
+  assert.equal((await c('/me/delete', 'POST', {confirm: 'حذف'})).s, 200); assert.equal((await c('/me')).j.user, null);
+  const full = (await join1('del@v.sa')).c; assert.equal((await full('/me/delete', 'POST', {confirm: 'حذف'})).s, 403);
+});

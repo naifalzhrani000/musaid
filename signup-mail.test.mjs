@@ -29,3 +29,9 @@ test('إشعار تسجيل عميل ومؤسسة يصل للمالك بالمع
 test('بلا مستلم أو بلا مفتاح بريد لا ينكسر شيء', () => {
   assert.doesNotThrow(() => core.notifySignup(999999));
 });
+
+test('زائر راسل باسمه وجواله: يصل المالك جواله، بلا بريد وهمي', async () => {
+  const id = Number(core.run("INSERT INTO users(name,email,pass,city,role,account_type,phone) VALUES('زائر','guest-ab12@guest.invalid','!','الدمام','user','client','0555555501')").lastInsertRowid), before = sent.length;
+  core.notifySignup(id, 'guest'); await new Promise(r => setTimeout(r, 200));
+  const html = sent[before].body.html; assert.match(html, /0555555501/); assert.match(html, /الاسم والجوال فقط/); assert.doesNotMatch(html, /invalid/);
+});

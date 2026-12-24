@@ -9,7 +9,7 @@ import {randomBytes, createHash} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {waitForHealth} from './itest/wait-ready.mjs';
 
-const PORT = 3994, DBF = join(tmpdir(), `ad-source-${Date.now()}.db`), BASE = `http://localhost:${PORT}/api`;
+const PORT = 3983, DBF = join(tmpdir(), `ad-source-${Date.now()}.db`), BASE = `http://localhost:${PORT}/api`;
 const env = {...process.env, RESEND_API_KEY: '', VAPID_PUBLIC_KEY: '', PORT, DB_FILE: DBF, BACKUP_DIR: join(tmpdir(), 'ad-source-none'), APP_SECRET: 'ad-source-test'};
 const db = f => { const d = new DatabaseSync(DBF); d.exec('PRAGMA busy_timeout=5000'); try { return f(d); } finally { d.close(); } };
 const post = (path, body, ua = 'phone-1') => fetch(BASE + path, {method: 'POST', headers: {'content-type': 'application/json', 'user-agent': ua}, body: JSON.stringify(body)});
