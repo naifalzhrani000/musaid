@@ -1,6 +1,7 @@
 // تسجيل الدخول عبر Google. يُفعَّل فقط عند ضبط GOOGLE_CLIENT_ID على الخادم، ولا يحتوي الكود على أي سر.
 import crypto from 'node:crypto';
 import {route, get, run, err, str, hitOr429, hashAsync, startSession, TERMS_VERSION, notifySignup, autoOpenCity} from '../core.js';
+import {saveAdSource} from './visits.js';
 
 let certCache = {at: 0, keys: []};
 const b64u = s => Buffer.from(s, 'base64url');
@@ -71,6 +72,7 @@ export async function resolveGoogleUser(p, b) {
       run("UPDATE users SET age_ok=1,terms_version=?,terms_at=datetime('now') WHERE id=?", TERMS_VERSION, id);
       run('UPDATE users SET marketing_opt_in=?,marketing_opt_in_at=? WHERE id=?', b.marketing === true ? 1 : 0, b.marketing === true ? new Date().toISOString() : null, id);
       run('INSERT INTO settings(key,value) VALUES(?,?)', key, String(id));
+      saveAdSource(id, b);
       notifySignup(id, 'google');
       u = get('SELECT * FROM users WHERE id=?', id);
     }

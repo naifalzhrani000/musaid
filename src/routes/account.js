@@ -3,6 +3,7 @@ import {cityGate, cityStatus, openedCities, autoOpenCity, cityRecheck} from '../
 import {SA_CITIES} from '../saudi-cities.js';
 import {openRegion, attachShop, supAssignments} from '../regions.js';
 import {viewBody, revealPair} from './messages.js';
+import {saveAdSource} from './visits.js';
 import {DatabaseSync} from 'node:sqlite';
 import os from 'node:os';
 import path from 'node:path';
@@ -38,7 +39,7 @@ if(acct==='helper'){run('UPDATE users SET helper_type=?,cr_number=? WHERE id=?',
 // نسبة العميل إلى المحل الذي مسح بطاقته QR: المحل يجب أن يكون مساعدًا مفعّلًا، ولا يمنع رمز غير صالح التسجيل
 const shopRow=/^\d{1,9}$/.test(String(b.ref||''))?get("SELECT id FROM users WHERE id=? AND account_type='helper' AND active=1",Number(b.ref)):null;
 if(shopRow&&shopRow.id!==id)run("UPDATE users SET referred_by=?,referred_at=datetime('now') WHERE id=?",shopRow.id,id);
-run("UPDATE users SET age_ok=1,terms_version=?,terms_at=datetime('now') WHERE id=?",TERMS_VERSION,id);try{run('UPDATE users SET phone=? WHERE id=?',phone,id)}catch{run('DELETE FROM users WHERE id=?',id);throw err(400,DUP)}if(spec)saveSpecialties(id,spec.skillIds,spec.catIds);else saveSections(id,secIds);if(region)attachShop(id,region);notifySignup(id);autoOpenCity(id);if(VERIFY_REQUIRED)issueVerify(id,email).then(ok=>{if(!ok)console.error('verify: تعذّر إرسال رابط التفعيل عند التسجيل، المستخدم',id)}).catch(e=>console.error('verify:',e.message));startSession(c.res,id);return{ok:1}});
+run("UPDATE users SET age_ok=1,terms_version=?,terms_at=datetime('now') WHERE id=?",TERMS_VERSION,id);try{run('UPDATE users SET phone=? WHERE id=?',phone,id)}catch{run('DELETE FROM users WHERE id=?',id);throw err(400,DUP)}if(spec)saveSpecialties(id,spec.skillIds,spec.catIds);else saveSections(id,secIds);if(region)attachShop(id,region);saveAdSource(id,b);notifySignup(id);autoOpenCity(id);if(VERIFY_REQUIRED)issueVerify(id,email).then(ok=>{if(!ok)console.error('verify: تعذّر إرسال رابط التفعيل عند التسجيل، المستخدم',id)}).catch(e=>console.error('verify:',e.message));startSession(c.res,id);return{ok:1}});
 // مسح بطاقة محل: عام (بلا تسجيل دخول)، ويُحدّ لكل عنوان حتى لا يُرفع الإحصاء بالتكرار
 route('POST','/shops/(\\d+)/scan',c=>{hitOr429('scan|'+c.net,120);const shop=get("SELECT id FROM users WHERE id=? AND account_type='helper' AND active=1",+c.p[0]);if(shop)run('INSERT INTO shop_scans(shop_id) VALUES(?)',shop.id);return{ok:shop?1:0}});
 // حدود الدخول: 8 لكل بريد من الشبكة نفسها و40 لكل شبكة خلال 15 دقيقة، و30 محاولة خاطئة في الساعة للحساب الواحد من كل الشبكات.
