@@ -1,6 +1,7 @@
 /* English layer: translates static Arabic UI text on the page when the user picks English.
    Whole-word matching only, longest phrases first. Long legal paragraphs stay in Arabic. */
 window.EN_DICT = {
+ 'يتوفر تحديث جديد':'New update available','حدّث الآن':'Update now','جارٍ التحديث…':'Updating…',
  'محاولات خاطئة كثيرة على هذا الحساب. حاول بعد ساعة، أو استعد كلمة المرور':'Too many wrong attempts on this account. Try again in an hour, or reset your password',
  'محاولات كثيرة لأكواد غير صحيحة، حاول بعد ساعة':'Too many wrong codes. Try again in an hour',
  'تعذّر استخدام رقم الجوال هذا. تأكد من الرقم أو تواصل مع الدعم':'This phone number can’t be used. Check the number or contact support',

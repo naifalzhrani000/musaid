@@ -88,6 +88,12 @@ try{
     const m=await page.evaluate(()=>({width:innerWidth,doc:document.documentElement.scrollWidth,body:document.body.scrollWidth}));
     results.push({viewport:m.width,horizontalOverflow:m.doc>m.width||m.body>m.width});
   }
+  const upd=page.locator('#upd'),resume=()=>page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  await resume();await page.waitForTimeout(400);const quiet=await upd.count()===0;
+  // نسخة أحدث على الخادم: بصمة app.js تتغير في الصفحة التي يسأل عنها التطبيق، لا في الصفحة التي يفتحها المتصفح
+  await page.route(base+'/',async r=>{if(r.request().isNavigationRequest())return r.fallback();const a=await r.fetch();await r.fulfill({response:a,body:(await a.text()).replace(/app\.js\?v=\w+/,'app.js?v=newer')})});
+  await resume();await upd.waitFor({timeout:5000});await page.unroute(base+'/');await Promise.all([page.waitForEvent('load'),upd.click()]);await page.waitForSelector('#hero');await page.waitForTimeout(400);
+  results.push({interaction:'Update button shows for a newer version and goes after pressing',passed:quiet&&await upd.count()===0});
   console.log(JSON.stringify({routeCount:results.filter(r=>r.route).length,userRouteCount:results.filter(r=>r.userRoute).length,adminTabCount:results.filter(r=>r.adminTab).length,interactions:results.filter(r=>r.interaction),notLoaded:results.filter(r=>r.rendered===false||r.loaded===false||r.horizontalOverflow),errors,expectedDenials},null,2));
   if(errors.length||results.some(r=>r.rendered===false||r.loaded===false||r.horizontalOverflow||r.passed===false))process.exitCode=1;
 }finally{

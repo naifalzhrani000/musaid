@@ -1181,6 +1181,7 @@ assert.ok(/javascript/.test(r.headers.get('content-type')||''),'نوع المح�
 test('الترجمة الإنجليزية: لا تُحمَّل للزائر العربي، ويحمّلها مُحمِّل اللغة عند الحاجة فقط',async()=>{
 const html=await(await fetch('http://localhost:3999/')).text();
 assert.ok(!/<script[^>]*\ssrc="\/i18n-en\.js/.test(html),'لا وسم سكربت مباشر لقاموس الإنجليزية في الصفحة');
+assert.equal((html.match(/\/app\.(js|css)\?v=[a-f0-9]+/g)||[]).length,2,'زر التحديث يقارن بصمة app.js وapp.css في الصفحة');
 const m=/<script src="(\/lang-boot\.js[^"]*)" data-src="(\/i18n-en\.js[^"]*)"/.exec(html);
 assert.ok(m,'مُحمِّل اللغة يحمل رابط القاموس');
 assert.equal((await fetch('http://localhost:3999'+m[1])).status,200);
