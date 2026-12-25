@@ -97,6 +97,8 @@ window.EN_DICT = {
  'أضف صور أعمالك':'Add photos of your work','أكمل بيانات محلك':'Complete your store details','بيانات محلك مكتملة':'Your store details are complete','باقي:':'Left:','يمكنك إضافة:':'You can add:','الشعار':'Logo','مدينة المحل':'Store city','موقع المحل':'Store location','قسم الخدمات':'Service category','اكتملت بيانات محلك':'Your store details are complete','نبذة عن الفني أو المحل':'About the technician or store','خبرتك والخدمات التي تقدمها':'Your experience and the services you offer','تظهر للعملاء في صفحة محلك، وتُخفى منها أرقام الجوال':'Customers see it on your store page, with phone numbers hidden','نبذة':'About',
  
  'رصيد النقاط':'Points balance','الرصيد المالي':'Financial balance','عمولة اتفاق مستحقة':'Agreement commission due',
+ 'العمولات غير المسددة':'Unpaid commissions','لا توجد عمولات غير مسددة':'No unpaid commissions','عمولة المنصة غير المسددة، وتبقى بالسالب حتى السداد':'Unpaid platform commission. It stays negative until you pay',
+ 'وتبقى بالسالب في محفظتك حتى السداد':'and it stays negative in your wallet until you pay','تذكير: عليك':'Reminder: you owe','ريال عمولة للمنصة لم تُسدَّد':'SAR in unpaid platform commission','عدد المهام':'tasks','تبقى بالسالب في محفظتك حتى السداد':'It stays negative in your wallet until you pay',
  'تفاصيل الرصيد':'Balance details','الاسم والجوال والعنوان':'Name, phone and address','إدارة الموقع':'Site admin',
  'لوحة الإدارة':'Admin panel','شروط النقاط':'Points terms','عند وصول رسالة جديدة في محادثاتك':'When a new message arrives in your chats',
  'إشعارات الدفع':'Payment notifications','تصلك الإشعارات على جهازك حتى والمنصة مغلقة':'Notifications reach your device even when the platform is closed',
@@ -1077,7 +1079,7 @@ Object.assign(window.EN_ADMIN, {
  'إرسال إشعار داخل المنصة':'Send an in-app notification','إيقاف الحساب مؤقتًا 7 أيام':'Suspend the account for 7 days','استردادات لم تُسوَّ':'Refunds not settled',
  'الاحتفاظ بالعملاء وأفضل المساعدين':'Customer retention and top providers','التقرير الأسبوعي':'Weekly report','التقرير اليومي':'Daily report','الطلب غير الملبّى حسب المدينة والتخصص':'Unmet demand by city and specialty',
  'تذكير المساعدين بإكمال ملفاتهم':'Remind providers to complete their profiles','تذكير بالرسائل التي لم تُرد عليها':'Reminder for unanswered messages','تصنيف البلاغات وتأكيد الاستلام':'Sort complaints and confirm receipt',
- 'تصنيف رسائل «اتصل بنا»':'Sort "Contact us" messages','تقادم العمولات المستحقة':'Overdue commissions','تقييمات غير طبيعية':'Unusual ratings','تنبيه المساعدين قبل إيقاف حساب الكاش':'Warn providers before cash suspension',
+ 'تصنيف رسائل «اتصل بنا»':'Sort "Contact us" messages','تقادم العمولات المستحقة':'Overdue commissions','تقييمات غير طبيعية':'Unusual ratings','تذكير المساعدين بالعمولات غير المسددة':'Remind providers about unpaid commissions',
  'جاهزية المدن للافتتاح':'City readiness to open','حسابات مكررة محتملة':'Possible duplicate accounts','فحص سلامة دورة الطلب':'Order cycle integrity check','فحص صيغة المستندات والأرقام':'Check document and number formats',
  'متابعة الطلبات المتأخرة والتذكير':'Follow up on late orders','متابعة المهام المعلقة':'Follow up on pending tasks','محاولات تجاوز عمولة المنصة':'Attempts to bypass the platform commission',
  'مراقبة النسخ الاحتياطي':'Backup monitoring','مطابقة العمولات مع الطلبات المدفوعة':'Match commissions with paid orders','ملف النزاع والمهل':'Dispute file and deadlines','نمط إلغاء متكرر':'Repeated cancellation pattern',

@@ -345,7 +345,7 @@ const syncCashHold=uid=>{
   const cur=(get('SELECT cash_hold FROM users WHERE id=?',uid)||{}).cash_hold||0;
   if(want!==cur){
     run('UPDATE users SET cash_hold=? WHERE id=?',want,uid);
-    if(want)notify(uid,`أُوقف حسابك مؤقتًا لوجود ${n} طلبات كاش لم تُسدَّد عمولاتها، ويُفعَّل بعد السداد`,'#/profile');
+    if(want)notify(uid,`أُوقف حسابك مؤقتًا لوجود ${n} طلبات كاش لم تُسدَّد عمولاتها، ويُفعَّل بعد السداد`,'#/wallet');
   }
 };
 const likeEsc=v=>String(v).replace(/[\\%_]/g,m=>'\\'+m);

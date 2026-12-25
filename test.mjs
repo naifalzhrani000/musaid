@@ -990,8 +990,8 @@ const pid=0;
 
 
 
-for(const inv of (await h('/helper/platform-invoices')).j.filter(x=>x.status==='unpaid'))assert.equal((await admin(`/admin/platform-invoices/${inv.id}/mark-paid`,'POST',{note:'تحويل'})).s,200);
-assert.equal((await admin(`/admin/users/${hid}/profile`)).j.user.cash_hold,0,'بعد تسديد فواتير المنصة يُفعَّل الحساب');
+assert.equal((await admin(`/admin/helpers/${hid}/settle-dues`,'POST')).s,200);
+assert.equal((await admin(`/admin/users/${hid}/profile`)).j.user.cash_hold,0,'بعد تسجيل سداد العمولات يُفعَّل الحساب');
 });
 
 test('رابط الدفع: المساعد يحدد السعر النهائي فقط، فيُنشأ اتفاق معتمد، والعميل يختار كاش أو أونلاين',async()=>{
@@ -1025,13 +1025,14 @@ await openTask();const r2=await h(`/direct/${oid}/payment-link`,'POST',{descript
 
 assert.ok((await o(`/agreements/${r2.j.id}`)).j.paid_at,'الاتفاق مدفوع');
 
-// مستحقات المنصة: تُصدر من الإدارة، وتُسوَّى عند تأكيدها
+// لا فاتورة لعمولة جديدة. الفاتورة القديمة تبقى ظاهرة للمحل وتُسوَّى من الإدارة
 await openTask();const r3=await h(`/direct/${oid}/payment-link`,'POST',{description:'طلب كاش أخير',amount:150});
 assert.equal((await o(`/agreements/${r3.j.id}/choose-cash`,'POST')).s,200);assert.equal((await h(`/agreements/${r3.j.id}/cash-received`,'POST')).s,200);
-const pl=(await h('/helper/platform-invoices')).j;const pi={s:200,j:pl.find(x=>x.number.startsWith('PI-')&&x.status==='unpaid')};assert.ok(pi.j,'فاتورة تُنشأ تلقائيًا بعد تأكيد الكاش');assert.ok(pi.j.amount>0);
-assert.ok((await h('/helper/platform-invoices')).j.some(x=>x.number===pi.j.number),'المساعد يرى الفاتورة');
-assert.equal((await adm(`/admin/platform-invoices/${pi.j.id}/mark-paid`,'POST',{note:'تحويل'})).s,200);
-assert.equal((await adm(`/admin/platform-invoices/${pi.j.id}/mark-paid`,'POST',{})).s,400,'لا تُسدَّد مرتين');
+assert.deepEqual((await h('/helper/platform-invoices')).j,[],'لا فاتورة بعد تأكيد الكاش');
+{const d=new DatabaseSync(DBF);const cm=d.prepare('SELECT id,helper_id,amount FROM agreement_commissions WHERE agreement_id=?').get(r3.j.id);d.prepare("INSERT INTO platform_invoices(number,helper_id,amount,commission_ids) VALUES('PI-2025-0001',?,?,?)").run(cm.helper_id,cm.amount,JSON.stringify([cm.id]));d.close()}
+const pi=(await h('/helper/platform-invoices')).j[0];assert.deepEqual([pi?.number,pi?.status],['PI-2025-0001','unpaid'],'المساعد يرى الفاتورة القديمة');
+assert.equal((await adm(`/admin/platform-invoices/${pi.id}/mark-paid`,'POST',{note:'تحويل'})).s,200);
+assert.equal((await adm(`/admin/platform-invoices/${pi.id}/mark-paid`,'POST',{})).s,400,'لا تُسدَّد مرتين');
 });
 
 

@@ -372,7 +372,7 @@ route('GET','/admin/users/(\\d+)/profile',c=>{
   const reviews=all('SELECT r.stars,r.comment,r.created_at,r.hidden,rv.name rater FROM ratings r JOIN users rv ON rv.id=r.rater_id WHERE r.ratee_id=? ORDER BY r.id DESC LIMIT 30',id);
   const orders=all(`SELECT g.id,g.description,g.amount,g.status,g.updated_at,a.name a_name,b.name b_name FROM agreements g JOIN users a ON a.id=g.a_id JOIN users b ON b.id=g.b_id WHERE g.a_id=? OR g.b_id=? ORDER BY g.id DESC LIMIT 30`,id,id);
   const avg=get('SELECT ROUND(AVG(stars),1) a,COUNT(*) n FROM ratings WHERE ratee_id=? AND hidden=0',id);
-  return{user:u,sections,section_ids,reviews,orders,rating:{avg:avg.a,count:avg.n},stats:{orders:orders.length,completed:orders.filter(o=>o.status==='completed').length,cancelled:orders.filter(o=>o.status==='cancelled').length}};
+  return{user:u,due:!!get("SELECT 1 x FROM agreement_commissions WHERE helper_id=? AND status='due' LIMIT 1",id),sections,section_ids,reviews,orders,rating:{avg:avg.a,count:avg.n},stats:{orders:orders.length,completed:orders.filter(o=>o.status==='completed').length,cancelled:orders.filter(o=>o.status==='cancelled').length}};
 });
 
 route('GET','/admin/admins',c=>{adm(c);return all("SELECT id,name,email,active,created_at FROM users WHERE role='admin' ORDER BY id")});
@@ -432,4 +432,4 @@ route('GET','/admin/reports/(\\d+)',c=>{
   return{...r,parties:m?{from_id:m.from_id,from_name:m.from_name,to_id:m.to_id,to_name:m.to_name}:null};
 });
 
-route('POST','/admin/helpers/(\\d+)/settle-dues',c=>tx(()=>{const a=adm(c),id=+c.p[0];if(!get('SELECT 1 x FROM users WHERE id=?',id))throw err(404,'المستخدم غير موجود');const r=run("UPDATE agreement_commissions SET status='settled',paid_at=datetime('now') WHERE helper_id=? AND status='due'",id);audit(a.id,'settle_dues',id+':'+r.changes);syncCashHold(id);if(r.changes)notify(id,'تم تسجيل سداد عمولاتك المستحقة لدى المنصة','#/profile');return{ok:1,settled:r.changes}}));
+route('POST','/admin/helpers/(\\d+)/settle-dues',c=>tx(()=>{const a=adm(c),id=+c.p[0];if(!get('SELECT 1 x FROM users WHERE id=?',id))throw err(404,'المستخدم غير موجود');const r=run("UPDATE agreement_commissions SET status='settled',paid_at=datetime('now') WHERE helper_id=? AND status='due'",id);audit(a.id,'settle_dues',id+':'+r.changes);syncCashHold(id);if(r.changes)notify(id,'تم تسجيل سداد عمولاتك المستحقة لدى المنصة','#/wallet');return{ok:1,settled:r.changes}}));

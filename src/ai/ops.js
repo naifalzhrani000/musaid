@@ -2,7 +2,7 @@
 // التذكيرات إشعارات داخل المنصة فقط (بلا بريد، فلا تكلفة). لا يغيّر حالة أي طلب.
 import fs from 'node:fs';
 import path from 'node:path';
-import {helperOf,clientOf} from '../core.js';
+import {helperOf,clientOf,SET} from '../core.js';
 const BACKUP_DIR=()=>process.env.BACKUP_DIR||path.join(path.dirname(path.resolve(process.env.DB_FILE||'data.db')),'backups');
 
 const ageDays=ts=>ts?(Date.now()-new Date(String(ts).replace(' ','T')+'Z').getTime())/864e5:0;
@@ -51,8 +51,9 @@ export const rules={
     bad("SELECT g.id,g.status FROM agreements g WHERE g.a_id=g.b_id LIMIT 100",'lc_self','اتفاق بين الحساب ونفسه','اتفاق طرفاه حساب واحد.','high');
   }},
 
-  cash_dues_warning:{title:'تنبيه المساعدين قبل إيقاف حساب الكاش',interval:1440,params:{warn_at:2},run(c){
-    for(const r of c.all("SELECT ac.helper_id h,COUNT(*) n,SUM(ac.amount) s FROM agreement_commissions ac JOIN agreements a ON a.id=ac.agreement_id WHERE ac.status='due' AND (a.paid_via='cash' OR a.task_state='done') GROUP BY ac.helper_id HAVING n>=? LIMIT 200",c.params.warn_at))
-      c.act('send_notice',{user_id:r.h,text:`لديك ${r.n} طلبات كاش لم تُسدَّد عمولاتها (${Math.round(r.s*100)/100} ريال). عند 3 طلبات يُوقف الحساب مؤقتًا حتى السداد.`,link:'#/profile'},{key:'cashwarn:'+r.h+':'+r.n,cooldownDays:7,reason:'عمولات كاش مستحقة',refs:'helper:'+r.h});
+  // بلا فاتورة: يبدأ التذكير بعد «أيام السماح للعمولة»، ويتكرر حتى تسجّل الإدارة السداد. الشرط نفسه في المحفظة (status='due')
+  cash_dues_warning:{title:'تذكير المساعدين بالعمولات غير المسددة',interval:1440,params:{gap_days:7},run(c){
+    for(const r of c.all("SELECT helper_id h,COUNT(*) n,SUM(amount) s FROM agreement_commissions WHERE status='due' GROUP BY helper_id HAVING MIN(created_at)<datetime('now',?) LIMIT 200",'-'+Number(SET().commission_grace_days??3)+' days'))
+      c.act('send_notice',{user_id:r.h,text:`تذكير: عليك ${Math.round(r.s*100)/100} ريال عمولة للمنصة لم تُسدَّد (عدد المهام: ${r.n}). تبقى بالسالب في محفظتك حتى السداد.`,link:'#/wallet'},{key:'duesrem:'+r.h,cooldownDays:c.params.gap_days,reason:'عمولات غير مسددة',refs:'helper:'+r.h});
   }}
 };

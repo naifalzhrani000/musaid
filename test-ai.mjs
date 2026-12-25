@@ -86,6 +86,18 @@ test('العمليات: تذكير تلقائي مرة واحدة ثم تصعي�
   assert.equal(db(d=>d.prepare('SELECT status FROM agreements WHERE id=?').get(id)).status,'pending','لا يغيّر حالة الطلب');
 });
 
+test('العمولة غير المسددة: تذكير من أول عمولة بعد المهلة، كل 7 أيام حتى السداد',async()=>{
+  const owe=(u,amount,ago)=>{const g=agr(u3.id,u,amount*10,'completed');db(d=>d.prepare("INSERT INTO agreement_commissions(agreement_id,helper_id,amount,status,created_at) VALUES(?,?,?,'due',datetime('now',?))").run(g,u,amount,ago))};
+  const got=u=>db(d=>d.prepare("SELECT text FROM notifications WHERE user_id=? AND link='#/wallet' ORDER BY id").all(u)).map(x=>x.text);
+  const run=async()=>assert.equal((await adm('/admin/ai/run','POST',{job:'ops.cash_dues_warning'})).s,200),week=()=>db(d=>d.prepare("UPDATE ai_sent SET at=datetime('now','-8 days') WHERE key LIKE '%duesrem:%'").run().changes);
+  owe(u1.id,30,'-4 days');owe(u2.id,15,'-1 days');await run();
+  assert.deepEqual(got(u1.id),['تذكير: عليك 30 ريال عمولة للمنصة لم تُسدَّد (عدد المهام: 1). تبقى بالسالب في محفظتك حتى السداد.']);
+  assert.deepEqual(got(u2.id),[],'داخل مهلة السماح: 3 أيام');
+  owe(u1.id,20.5,'-0 days');await run();assert.equal(got(u1.id).length,1,'لا يتكرر خلال 7 أيام');
+  assert.equal(week(),1);await run();assert.match(got(u1.id)[1],/عليك 50\.5 ريال .*عدد المهام: 2/,'يتكرر بالمجموع الجديد');
+  db(d=>d.prepare("UPDATE agreement_commissions SET status='settled' WHERE helper_id=?").run(u1.id));week();await run();assert.equal(got(u1.id).length,2,'يتوقف بعد السداد');
+});
+
 test('سقف التنفيذ التلقائي اليومي',async()=>{
   assert.equal((await adm('/admin/ai/cap','POST',{cap:-1})).s,400);
   const used=(await adm('/admin/ai/overview')).j.auto_today;assert.equal((await adm('/admin/ai/cap','POST',{cap:used})).s,200);

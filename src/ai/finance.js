@@ -19,7 +19,7 @@ export const rules={
 
   dues_aging:{title:'تقادم العمولات المستحقة',interval:1440,params:{days:14},run(c){
     for(const r of c.all("SELECT helper_id h,COUNT(*) n,ROUND(SUM(amount),2) s,MIN(created_at) oldest FROM agreement_commissions WHERE status='due' AND created_at<datetime('now',?) GROUP BY helper_id LIMIT 200",'-'+c.params.days+' days'))
-      c.raise({kind:'dues_aging',severity:'medium',subject_type:'user',subject_id:r.h,title:`${r.n} عمولات مستحقة متأخرة (${r.s} ريال)`,reason:`أقدمها بتاريخ ${String(r.oldest).slice(0,10)}. تابع السداد أو أصدر فاتورة المنصة.`,evidence:{helper_id:r.h,count:r.n,total:r.s},dedupe:'dues:'+r.h+':'+week()+':'+r.n});
+      c.raise({kind:'dues_aging',severity:'medium',subject_type:'user',subject_id:r.h,title:`${r.n} عمولات مستحقة متأخرة (${r.s} ريال)`,reason:`أقدمها بتاريخ ${String(r.oldest).slice(0,10)}. تصله تذكيرات آلية، وإن استمر التأخير فتواصل معه.`,evidence:{helper_id:r.h,count:r.n,total:r.s},dedupe:'dues:'+r.h+':'+week()+':'+r.n});
   }},
 
   refunds_pending:{title:'استردادات لم تُسوَّ',interval:360,params:{days:7},run(c){

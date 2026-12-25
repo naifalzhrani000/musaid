@@ -20,10 +20,15 @@ let srv;
 const raw = (who, path, method = 'GET', body) => fetch(`http://localhost:${PORT}/api${path}`, {method, headers: {'content-type': 'application/json', cookie: 'sid=' + tok[who]}, body: body ? JSON.stringify(body) : undefined});
 const call = async (...a) => { const r = await raw(...a); return {s: r.status, j: await r.json().catch(() => ({}))}; };
 const ok = async (...a) => { const r = await call(...a); assert.equal(r.s, 200, a.slice(0, 3).join(' ') + ' ' + JSON.stringify(r.j)); return r.j; };
-// اتفاق مقبول ثم «تم استلام المبلغ كاش»: عمولة 10% وفاتورة
-const job = async amount => {
+// اتفاق مقبول ثم «تم استلام المبلغ كاش»: عمولة 10%
+const cash = async amount => {
   const id = Number(db(d => d.prepare("INSERT INTO agreements(a_id,b_id,amount,description,status) VALUES(?,?,?,'صيانة','agreed')").run(ids.cust, ids.shop, amount).lastInsertRowid));
   await ok('shop', `/agreements/${id}/cash-received`, 'POST'); return id;
+};
+// ومعها فاتورة قديمة: المنصة لم تعد تصدر فواتير للعمولة، وما صدر قبل ذلك يبقى يتبع حالة عمولته
+const job = async amount => {
+  const id = await cash(amount), c = commission(id);
+  db(d => d.prepare('INSERT INTO platform_invoices(number,helper_id,amount,commission_ids) VALUES(?,?,?,?)').run('PI-2025-' + id, ids.shop, c.amount, JSON.stringify([c.id]))); return id;
 };
 const commission = id => one('SELECT * FROM agreement_commissions WHERE agreement_id=?', id);
 const settle = () => ok('owner', `/admin/helpers/${ids.shop}/settle-dues`, 'POST');
@@ -115,6 +120,31 @@ test('قرار الشكوى يرفع إيقاف المحل إن زال سببه�
   assert.equal(hold(), 1); set(0);
   await lose(l[0]); assert.equal(hold(), 0, 'بقيت ثلاث عمولات غير مسددة ولم يكن موقوفًا');
   set(1); await lose(l[1]); assert.equal(hold(), 0, 'بقيت عمولتان فيعود للعمل');
+});
+
+test('عمولة المنصة: بالسالب في المحفظة حتى السداد، بلا فاتورة ولا إيقاف', async () => {
+  const due = async who => { const w = await ok(who, '/wallet'); return [w.agr_due, w.agr_items.map(x => [x.amount, x.labor_amount])]; };
+  const invoices = () => one('SELECT COUNT(*) n FROM platform_invoices').n, notes = async () => (await ok('shop', '/notifications')).map(x => x.text + ' ' + x.link);
+  await settle(); const old = invoices();
+  assert.deepEqual(await due('shop'), [0, []]);
+  await cash(100);
+  await ok('cust', `/direct/${ids.shop}`, 'POST', {body: 'السلام عليكم'});
+  for (const labor of [200, 150, 90]) {
+    const {id} = await ok('shop', `/direct/${ids.cust}/start-task`, 'POST');
+    await ok('shop', `/agreements/${id}/arrived`, 'POST'); await ok('cust', `/agreements/${id}/finish-task`, 'POST'); await ok('shop', `/agreements/${id}/labor`, 'POST', {labor});
+  }
+  assert.deepEqual(await due('shop'), [54, [[9, 90], [15, 150], [20, 200], [10, null]]]);
+  assert.deepEqual(await due('cust'), [0, []], 'العمولة على المحل وحده');
+  assert.equal(invoices(), old, 'لا فاتورة، لا عند شغل اليد ولا عند استلام الكاش');
+  assert.equal(one('SELECT cash_hold h FROM users WHERE id=?', ids.shop).h, 0, 'تذكير فقط');
+  const n = await notes(); assert.equal(n.filter(x => x.includes('وتبقى بالسالب في محفظتك حتى السداد')).length, 3); assert.ok(!n.some(x => x.includes('فاتورة')));
+  const admin = async () => (await ok('owner', `/admin/users/${ids.shop}/profile`)).due, type = b => ok('owner', `/admin/users/${ids.shop}/account-type`, 'POST', b);
+  await type({account_type: 'client'});
+  assert.deepEqual([(await due('shop'))[0], await admin()], [54, true], 'لو صار الحساب عميلًا يبقى السالب، ويبقى زر تسجيل السداد في الإدارة');
+  await settle(); assert.equal(await admin(), false);
+  await type({account_type: 'helper', helper_type: 'establishment', category_ids: [one('SELECT id FROM skill_categories LIMIT 1').id]});
+  assert.deepEqual(await due('shop'), [0, []], 'يعود الرصيد إلى الصفر');
+  assert.equal((await notes())[0], 'تم تسجيل سداد عمولاتك المستحقة لدى المنصة #/wallet');
 });
 
 test('الشهر بتوقيت السعودية لا بتوقيت غرينتش', async () => {

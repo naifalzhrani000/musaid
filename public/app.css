@@ -1257,6 +1257,7 @@ body.dchat-mode .dc-task[hidden]{display:none}
 .fee-kv{display:flex;justify-content:space-between;gap:8px;font-size:14px}
 .fee-kv span{color:var(--mu)}
 .fee-iban{font-weight:700;font-size:15px;letter-spacing:.5px;background:var(--ml);border-radius:10px;padding:8px 10px;text-align:center;user-select:all;word-break:break-all}
+.neg{color:#8a1c1c;white-space:nowrap}
 
 /* ---- مؤشر التسجيل الصوتي: ميكروفون أحمر نابض، والعداد في الجهة المقابلة للإصبع ---- */
 body.dchat-mode #dform .rec-bar{display:none}
