@@ -917,6 +917,8 @@ test('بطاقات البحث: اسم المحل كاملًا مع صورته، 
   // صورة للمحل الأول فقط
   const at = (await shop1('/upload', 'POST', { data: 'data:image/png;base64,' + PNG })).j.id;
   assert.equal((await shop1('/me/avatar', 'POST', { attachment_id: at })).s, 200);
+  assert.equal((await shop1('/me')).j.user.avatar, String(at), 'شعار المحل يصل إلى الدائرة أعلى الرئيسية');
+  assert.equal((await shop2('/me')).j.user.avatar, null, 'محل بلا شعار: يبقى أول حرف من اسمه');
 
   // اتفاقات منجزة لرفع ترتيب المحلين في نتائج البحث (الحد 10 نتائج)، وتقييمان للمحل الأول
   const d = new DatabaseSync(DBF);
