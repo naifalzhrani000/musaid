@@ -75,6 +75,8 @@ try{
     // صفحة التخصصات تفتح نافذة ترحيب لمن ليس مقدم خدمة، فتُغلق كما يغلقها المستخدم
     if(await page.locator('.earn-ov').count())await page.locator('.earn-ov .earn-no').click();
   }
+  // مغادرة صفحة قبل وصول بياناتها: لا تُكتب فوق الصفحة التالية
+  results.push({interaction:'Leaving a slow page keeps the next one',passed:await page.evaluate(async()=>{const f=window.fetch,nap=ms=>new Promise(r=>setTimeout(r,ms));window.fetch=async(...a)=>{const r=await f(...a);await nap(300);return r};location.hash='#/wallet';await nap(60);location.hash='#/faq';await nap(900);window.fetch=f;return document.querySelector('#app').innerText.trim().startsWith('الأسئلة الشائعة')})});
   await page.setViewportSize({width:390,height:844});
   await page.evaluate(()=>location.hash='#/manage');await page.waitForSelector('#mgBurger',{timeout:10000});
   await page.locator('#mgBurger').click();

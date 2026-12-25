@@ -3,13 +3,15 @@ process.env.APP_SECRET='test-app-secret';process.env.PUSH_ALLOWED_HOSTS='push.ex
 const macFor=s=>createHmac('sha256',process.env.APP_SECRET).update(s).digest('hex');
 import {DatabaseSync} from 'node:sqlite';
 import {createHash,createHmac} from 'node:crypto';
-import {existsSync,readdirSync,statSync} from 'node:fs';
+import {existsSync,readdirSync,readFileSync,statSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';import {waitForHealth} from './itest/wait-ready.mjs';
 let DBF;
 let srv;const B='http://localhost:3999';
 before(async()=>{DBF=join(tmpdir(),'t'+Date.now()+'.db');srv=spawn('node',['server.js'],{env:{...process.env,RESEND_API_KEY:'',REGISTER_PER_HOUR:'1000',ASSISTANT_PER_HOUR:'5000',PORT:3999,DB_FILE:DBF,ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'test-token',UPLOAD_DAILY_MB:'1'},stdio:'ignore'});await waitForHealth(3999,srv)});
 after(()=>srv.kill());
+// انتظار خارج whileHere قبل رسم الصفحة يجعلها تُكتب فوق الصفحة التالية إن غادرها المستخدم بسرعة
+test('كل صفحة تنتظر بياناتها عبر whileHere',()=>{const s=readFileSync('public/app.js','utf8');const bare=[...s.matchAll(/async function (\w+)\([^)]*\)\{((?:(?!function )[^])*)app\.innerHTML=/g)].filter(m=>/await (?!whileHere\()/.test(m[2])).map(m=>m[1]);assert.deepEqual(bare,['route','boot'])}); // route هو المتنقل نفسه، وboot بداية الموقع
 const cl=()=>{let ck='';return async(p,m='GET',b)=>{const r=await fetch(B+'/api'+p,{method:m,headers:{'content-type':'application/json',cookie:ck},body:b?JSON.stringify(b):undefined});ck=r.headers.get('set-cookie')?.split(';')[0]||ck;return{s:r.status,j:await r.json().catch(()=>({}))}}};
 let phSeq=0;const ph=()=>'05'+String(70000000+(++phSeq));
 const reg=async(e)=>{const c=cl();await c('/register','POST',{name:'مستخدم '+e,email:e+'@t.sa',password:'12345678',terms:1,age:1,phone:ph()}); await c('/profile','POST',{name:'مستخدم '+e,phone:ph()}); await vfy(c);return c};
