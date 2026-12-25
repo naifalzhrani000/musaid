@@ -154,3 +154,32 @@ test('الشهر بتوقيت السعودية لا بتوقيت غرينتش', 
   assert.deepEqual([(await acc('2026-04')).expenses, (await acc('2026-04')).income, (await acc('2026-04')).reconciled], [70, 15, true]);
   assert.ok((await csv('journal', '2026-04')).some(x => x.startsWith('2026-04-01 01:30:00,')), 'التاريخ في الملف بتوقيت السعودية');
 });
+
+test('المصروف يُحسب في يوم دفعه لا يوم تسجيله', async () => {
+  const day = n => new Date(Date.now() + 3 * 3600e3 + n * 864e5).toISOString().slice(0, 10), was = (await acc()).expenses;
+  const add = (amount, date) => call('owner', '/admin/expenses', 'POST', {title: 'استضافة', amount, category: 'تقنية', date});
+  for (const [amount, date] of [[40, '2025-10-31'], [7, day(0)], [3]]) assert.equal((await add(amount, date)).s, 200, date);
+  assert.deepEqual([(await acc('2025-10')).expenses, (await acc()).expenses - was], [40, 10], 'بلا تاريخ يُحسب اليوم');
+  assert.ok((await csv('journal', '2025-10')).some(x => x.startsWith('2025-10-31 ')));
+  for (const bad of ['2026-02-31', '31/10/2025', '2019-12-31', '0202-10-31', day(1)]) assert.equal((await add(5, bad)).s, 400, bad);
+});
+
+test('الأرقام شهرًا بشهر: قيمة الأعمال والرصيد غير المسدد، بلا أسماء', async () => {
+  db(d => {
+    const g = d.prepare("INSERT INTO agreements(a_id,b_id,amount,total_amount,description,status,created_at,updated_at,completed_at) VALUES(?,?,?,?,'صيانة',?,?,?,?)");
+    const c = d.prepare('INSERT INTO agreement_commissions(agreement_id,helper_id,amount,status,created_at,paid_at) VALUES(?,?,?,?,?,?)');
+    const put = (amount, total, status, made, done, com) => { const id = Number(g.run(ids.cust, ids.shop, amount, total, status, made, done || made, done).lastInsertRowid); c.run(id, ids.shop, amount / 10, com, done || made, com === 'settled' ? '2026-01-05 10:00:00' : null); };
+    put(200, 260, 'completed', '2025-11-20 10:00:00', '2025-11-30 22:30:00', 'settled'); // أول ديسمبر بتوقيت السعودية، ومعه قطع بـ60
+    put(100, null, 'completed', '2025-11-09 10:00:00', '2025-11-10 10:00:00', 'due');
+    put(900, null, 'cancelled', '2025-11-15 10:00:00', null, 'void');
+  });
+  const l = await csv('monthly'), row = m => l.find(x => x.startsWith(m + ',')), a = await acc(), all = row('المجموع').split(',').map(Number);
+  assert.equal(l[0].split(',').length, 11); assert.ok(l[1].startsWith('2025-10,'), 'يبدأ من أول حركة');
+  assert.deepEqual(['2025-10', '2025-11', '2025-12', '2026-01', '2026-02'].map(row), [
+    '2025-10,0,0,0,0,0,0,0,0,40,-40', '2025-11,0,0,3,1,100,10,0,10,0,0', '2025-12,0,0,0,1,260,20,0,30,0,0', '2026-01,0,0,0,0,0,0,20,10,0,20', '2026-02,0,0,0,0,0,0,0,10,0,0'], 'والسالب رقم لا نص');
+  assert.deepEqual(row(month()).split(',').slice(4).map(Number).filter((_, i) => i !== 2), [a.works.n, a.works.value, a.income, a.payables, a.expenses, a.profit], 'مثل صفحة المحاسبة');
+  const sum = one("SELECT COUNT(*) n,SUM(COALESCE(total_amount,amount)) v FROM agreements WHERE status='completed'"), due = one("SELECT SUM(amount) v FROM agreement_commissions WHERE status='due'").v;
+  assert.deepEqual([all[1], all[2], all[4], all[5], all[8]], [1, 1, sum.n, sum.v, due]); assert.deepEqual(a.works_all, {n: sum.n, value: sum.v});
+  assert.ok(!/محل النور|عميل(?!ا)|صاحب المنصة|سالم|@/.test(l.join('\n')), 'لا اسم ولا بريد');
+  assert.deepEqual((await csv('monthly', '2025-11')).slice(1, 4).map(x => x.split(',')[0]), ['2025-10', '2025-11', 'المجموع'], 'حتى الشهر المختار');
+});
