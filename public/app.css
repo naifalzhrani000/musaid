@@ -1291,7 +1291,7 @@ body.dchat-mode #dstage .stg-wrap{margin:6px 0 0;padding:8px 10px 6px}
 body.dchat-mode #drate{display:flex;flex-direction:column;align-items:flex-end;padding:0 0 12px}
 body.dchat-mode #drate:empty{display:none}
 
-.arr-card{display:flex;flex-direction:column;gap:4px;min-width:200px}.arr-card b{color:var(--p,#5b34c6)}.arr-card .arr-num{font-size:20px;font-weight:800;letter-spacing:.5px;color:inherit;text-decoration:none}.arr-card small{color:#667}
+.arr-card{display:flex;flex-direction:column;gap:4px;min-width:200px}.arr-card b{color:var(--p,#5b34c6)}.arr-card small{color:#667}
 
 /* ==========================================================
    تحسين تصميم الحاسب (901px فأكثر): هيدر موحد بشعار ظاهر، رئيسية في عمود مركزي،
@@ -1638,3 +1638,15 @@ div.done-c .done-r{font-size:10.5px}.done-r svg{position:absolute;inset:0;transf
 #msgs:empty{flex:none;padding:0}#hero .hero-mark{min-height:64px}
 @media (max-width:900px){body:has(.home-hero) #app{padding-top:0}body:has(.home-hero) .chat-wrap{min-height:0;height:calc(100dvh - 64px - env(safe-area-inset-top,0px))!important}}
 .dt-f textarea{line-height:1.6;resize:none;field-sizing:content}.ci-bio{white-space:pre-line;overflow-wrap:anywhere}
+
+/* المكالمة الصوتية: زرها في أعلى المحادثة، وبطاقتها تحت رأس الصفحة في كل الصفحات */
+body.dchat-mode .dc-call{width:44px;height:44px;color:var(--g)}
+.call{position:fixed;z-index:90;top:calc(68px + env(safe-area-inset-top,0px));left:12px;right:12px;max-width:460px;margin-inline:auto;display:flex;align-items:center;gap:10px;padding:10px 12px;background:#fff;border:1px solid var(--b);border-radius:18px;box-shadow:0 10px 30px rgba(60,40,140,.22)}
+.call .pcard-av{width:44px;height:44px;font-size:17px}.call .pcard-av img{width:100%;height:100%;object-fit:cover}
+.call .grow{flex:1;min-width:0;color:var(--t);text-decoration:none}.call .grow b,.call .grow small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.call .grow small{color:var(--mu);font-variant-numeric:tabular-nums}
+.call .btn{flex:0 0 auto;min-height:44px;min-width:64px;margin:0}.call .call-no{background:#a3321f;color:#fff}
+.call-b{flex:0 0 auto;width:44px;height:44px;border-radius:50%;border:1px solid var(--b);background:#fff;color:var(--g);display:grid;place-items:center;padding:0;cursor:pointer}.call-b .dcs{width:22px;height:22px}.call-b[aria-pressed=true]{background:var(--g);color:#fff}
+.call .btn:focus-visible,.call-b:focus-visible,.call .grow:focus-visible{outline:none;box-shadow:var(--ring)}
+.call~.toast{top:calc(148px + env(safe-area-inset-top,0px))}
+.call-ln{display:flex;align-items:center;gap:8px}.call-ln .dcs{width:18px;height:18px;flex:0 0 auto;color:var(--g)}
+.vn-t{display:block;margin-top:6px;font-size:14px;line-height:1.6;color:var(--mu);overflow-wrap:anywhere}.vn-t.no{color:#a3321f}

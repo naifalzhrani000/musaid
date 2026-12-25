@@ -172,6 +172,7 @@ body:has(.mg-shell) input::file-selector-button{min-height:32px;margin:0;margin-
 /* صفوف متتالية تظهر قائمة واحدة */
 .mg-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 16px;padding:14px 18px;background:var(--surface);border:1px solid var(--ln);border-radius:14px}
 .mg-row>div{min-width:0}
+.mg-row .vn{margin:8px 0}
 .mg-row:has(+.mg-row){border-end-start-radius:0;border-end-end-radius:0}
 .mg-row+.mg-row{border-top:0;border-start-start-radius:0;border-start-end-radius:0}
 .mg-row:has(+[hidden]+.mg-row){border-end-start-radius:0;border-end-end-radius:0}

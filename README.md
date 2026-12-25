@@ -104,6 +104,43 @@ node -e "const c=require('crypto');const {publicKey,privateKey}=c.generateKeyPai
 - الإشعار يحمل نص الإشعار الداخلي فقط، ولا يحمل محتوى الرسائل.
 
 
+## المكالمات والنص تحت الرسالة الصوتية
+
+لا يصل رقم أي طرف إلى الآخر. التواصل بالمحادثة، أو برسالة صوتية، أو بمكالمة من داخل المحادثة. الأرقام تراها الإدارة في «المستخدمين».
+
+**المكالمة** (`src/routes/calls.js` و`public/calls.js`): يظهر زرها للطرفين من ضغط مقدم الخدمة «وصلت» حتى تنتهي المهمة، ولا يظهر إذا كان `TURN_URLS` فارغًا. الصوت لا يُسجَّل. تحتاج برنامج coturn على خادمنا، وهذه إعداداته في `turnserver.conf`:
+
+```
+use-auth-secret
+static-auth-secret=<قيمة TURN_SECRET نفسها>
+realm=turn.example.com
+cert=<ملف الشهادة>
+pkey=<ملف المفتاح>
+min-port=50000
+max-port=50999
+user-quota=12
+total-quota=600
+max-bps=40000
+no-tcp-relay
+no-multicast-peers
+# لا يُستخدم البرنامج للوصول إلى الشبكة الداخلية
+denied-peer-ip=0.0.0.0-0.255.255.255
+denied-peer-ip=10.0.0.0-10.255.255.255
+denied-peer-ip=100.64.0.0-100.127.255.255
+denied-peer-ip=127.0.0.0-127.255.255.255
+denied-peer-ip=169.254.0.0-169.254.255.255
+denied-peer-ip=172.16.0.0-172.31.255.255
+denied-peer-ip=192.168.0.0-192.168.255.255
+denied-peer-ip=::1
+denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+```
+
+- المنافذ المفتوحة: 3478 (UDP وTCP)، و5349 (TCP)، و50000 إلى 50999 (UDP). إذا كان الخادم خلف NAT فأضف `external-ip=<العام>/<الداخلي>`.
+- Cloudflare لا يمرّر هذه المنافذ، فاسم `turn.` يكون «DNS only» ويكشف عنوان الخادم. اقصر منفذي الموقع 80 و443 على عناوين Cloudflare قبل إضافته.
+
+**النص تحت الرسالة الصوتية** (`src/routes/voice.js` و`src/voice-text.sh`): يحتاج `ffmpeg` وبرنامج [whisper.cpp](https://github.com/ggml-org/whisper.cpp) ونموذجًا عربيًا على الخادم نفسه، ولا يخرج الصوت منه. المقطع لا يصل إلى الطرف الآخر إلا بعد الفحص. إذا قيل فيه رقم تواصل يبقى عند مرسله، وتصل الإدارة حالة في مركز الذكاء فيها المقطع ونصه. وإذا تعطل البرنامج تصل المقاطع بلا نص ولا فحص، مع تنبيه للإدارة مرة في اليوم.
+
 ## إذا لم تصل الإشعارات
 
 - **الجوال:** من «حسابي» اضغط «إرسال إشعار تجريبي». إن ظهرت رسالة عن VAPID فالمفاتيح غير مضبوطة في Render. تأكد أن `VAPID_SUBJECT` بريد حقيقي (وليس example.com) وراجع سجلات الخادم عن أسطر `push:`.

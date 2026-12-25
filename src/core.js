@@ -195,12 +195,13 @@ const scryptDone=()=>{const n=scryptWait.shift();if(n)n();else scryptRun--};
 const scryptAsync=(p,s)=>new Promise((ok,no)=>crypto.scrypt(p,s,64,(e,k)=>e?no(e):ok(k)));
 const hashAsync=async p=>{await scryptSlot();try{const s=crypto.randomBytes(16).toString('hex');return s+':'+(await scryptAsync(p,s)).toString('hex')}finally{scryptDone()}};
 const checkAsync=async(p,h)=>{const [s,x]=String(h||'').split(':');if(!s||!x)return false;await scryptSlot();try{const a=await scryptAsync(p,s),b=Buffer.from(x,'hex');return b.length===a.length&&crypto.timingSafeEqual(a,b)}catch(e){if(e&&e.s)throw e;return false}finally{scryptDone()}};
-const notify=(u,t,l,{mail=true}={})=>{l=safeLink(l);const r=run('INSERT INTO notifications(user_id,text,link) VALUES(?,?,?)',u,t,l??null);pushTo(u,t,l);if(mail)notifyEmail(u,'إشعار جديد',t,l&&l.startsWith('#/')?l.slice(1):'/notifs');return r};
+const notify=(u,t,l,{mail=true,tag}={})=>{l=safeLink(l);const r=run('INSERT INTO notifications(user_id,text,link) VALUES(?,?,?)',u,t,l??null);pushTo(u,t,l,{tag});if(mail)notifyEmail(u,'إشعار جديد',t,l&&l.startsWith('#/')?l.slice(1):'/notifs');return r};
 const pushHits=new Map();
 const vapidSubject=()=>{const ok=v=>v&&/^(mailto:[^@\s]+@[^@\s]+\.[^@\s]+|https:\/\/[^\s]+)$/.test(v)&&!/example\.(com|org|net)/i.test(v);const e=process.env.VAPID_SUBJECT,a=ADMIN?'mailto:'+ADMIN:'',u=(process.env.APP_URL||'').replace(/\/$/,'');return ok(e)?e:ok(a)?a:ok(u)?u:e||'mailto:admin@example.com'};
 const pushCfg=()=>{const publicKey=cleanKey(process.env.VAPID_PUBLIC_KEY),privateKey=cleanKey(process.env.VAPID_PRIVATE_KEY);return publicKey&&privateKey?{publicKey,privateKey,subject:vapidSubject()}:null};
 const pushKeyProblem=()=>{const c=pushCfg();return c?vapidProblem(c):''};
-const pushTo=(uid,title,link)=>{const cfg=pushCfg();if(!cfg||vapidProblem(cfg))return;const pref=get('SELECT push_enabled FROM users WHERE id=?',uid);if(!pref||!pref.push_enabled)return;const nowT=Date.now(),hits=(pushHits.get(uid)||[]).filter(t=>nowT-t<600000);if(hits.length>=10){pushHits.set(uid,hits);return}hits.push(nowT);pushHits.set(uid,hits);const cnt=get('SELECT COUNT(*) n FROM notifications WHERE user_id=? AND read=0',uid).n;for(const sub of all('SELECT id,endpoint,p256dh,auth FROM push_subscriptions WHERE user_id=?',uid))sendWebPush(sub,JSON.stringify({title:'مُصلح',body:String(title),url:'/'+(link||''),count:cnt}),cfg).then(async r=>{if(r.ok)return;const f=await pushFailure(r);if(f.dead)run('DELETE FROM push_subscriptions WHERE id=?',sub.id);if(f.status!==404&&f.status!==410)console.error('push: '+f.status+' '+f.reason+(f.dead?' (حُذف الاشتراك القديم)':''))}).catch(e=>console.error('push: '+e.message))};
+// يعيد عدد الأجهزة. ttl: مكالمة ترن الآن، فلا يصل إشعارها بعد انتهائها. tag: إشعار يحل محل سابقه
+const pushTo=(uid,title,link,{ttl,tag}={})=>{const cfg=pushCfg();if(!cfg||vapidProblem(cfg))return 0;const pref=get('SELECT push_enabled FROM users WHERE id=?',uid);if(!pref||!pref.push_enabled)return 0;const nowT=Date.now(),hits=(pushHits.get(uid)||[]).filter(t=>nowT-t<600000);if(hits.length>=10){pushHits.set(uid,hits);return 0}hits.push(nowT);pushHits.set(uid,hits);const cnt=get('SELECT COUNT(*) n FROM notifications WHERE user_id=? AND read=0',uid).n;const subs=all('SELECT id,endpoint,p256dh,auth FROM push_subscriptions WHERE user_id=?',uid);for(const sub of subs)sendWebPush(sub,JSON.stringify({title:'مُصلح',body:String(title),url:'/'+(link||''),count:cnt,tag,ring:ttl?1:undefined}),cfg,ttl).then(async r=>{if(r.ok)return;const f=await pushFailure(r);if(f.dead)run('DELETE FROM push_subscriptions WHERE id=?',sub.id);if(f.status!==404&&f.status!==410)console.error('push: '+f.status+' '+f.reason+(f.dead?' (حُذف الاشتراك القديم)':''))}).catch(e=>console.error('push: '+e.message));return subs.length};
 const pushTestAt=new Map();
 const pushTest=async uid=>{
 const cfg=pushCfg();if(!cfg)return{sent:0,reason:'مفاتيح VAPID غير مضبوطة على الخادم'};
@@ -262,7 +263,7 @@ const num=(v,n)=>{if(v===''||v==null)return null;v=Number(v);if(!(v>=0)||v>1e7)t
 const R=[],route=(m,p,f)=>R.push([m,new RegExp('^/api'+p+'$'),f]);
 
 
-const SET=()=>Object.fromEntries(all("SELECT key,value FROM settings WHERE key<'chatread:' OR key>='chatread;'").map(r=>[r.key,r.value]));
+const SET=()=>Object.fromEntries(all("SELECT key,value FROM settings WHERE (key<'chatread:' OR key>='chatread;') AND (key<'voice:' OR key>='voice;')").map(r=>[r.key,r.value]));
 // الحساب الموقوف يكمل ما بدأه فقط: لا يبدأ محادثة ولا اتفاقًا ولا مهمة ولا رابط دفع ولا موعدًا حتى يُرفع الإيقاف
 const restrictedWhy=uid=>{const x=get("SELECT flagged,cash_hold,CASE WHEN suspended_until>datetime('now') THEN date(suspended_until,'+3 hours') END till FROM users WHERE id=?",uid);
 if(x?.flagged)return 'حسابك قيد مراجعة الإدارة. أكمل مهامك المفتوحة، ولا يمكنك بدء تعامل جديد حتى تنتهي المراجعة';

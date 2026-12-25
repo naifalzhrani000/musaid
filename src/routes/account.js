@@ -2,7 +2,9 @@
 import {cityGate, cityStatus, openedCities, autoOpenCity, cityRecheck, shopDone} from '../core.js';
 import {SA_CITIES} from '../saudi-cities.js';
 import {openRegion, attachShop, supAssignments} from '../regions.js';
-import {viewBody, revealPair} from './messages.js';
+import {viewBody} from './messages.js';
+import {findNumbers} from '../ai/text.js';
+import {callsOn, inCall} from './calls.js';
 import {saveAdSource} from './visits.js';
 import {DatabaseSync} from 'node:sqlite';
 import os from 'node:os';
@@ -28,7 +30,9 @@ const passOf=uid=>get('SELECT pass FROM users WHERE id=?',uid).pass;
 // كلمة المرور الحالية تُطلب في تغييرها وتغيير البريد وحذف الحساب: 10 محاولات في الساعة للثلاثة معًا
 const passGate=uid=>{if(!rateOk('pw|'+uid,10))throw err(429,'محاولات كثيرة، جرّب لاحقًا')};
 const phoneTaken=(phone,id=0)=>!!get("SELECT 1 x FROM users WHERE phone=? AND id<>? AND pass<>'!'",phone,id);
-export {checkPhone, crNumber, PHONE_TAKEN, phoneTaken};
+// الاسم يظهر للجميع، فلا يُكتب فيه رقم جوال
+const checkName=(v,label='الاسم',max=60)=>{const n=str(v,2,max,label);if(findNumbers(n).length)throw err(400,`${label}: اكتبه بلا رقم جوال`);return n};
+export {checkPhone, crNumber, PHONE_TAKEN, phoneTaken, checkName};
 // الزائر يصير حسابًا مكتملًا برقمه نفسه. وإن سُجّل جواله في حساب مكتمل آخر تُرك فارغًا، ويطلبه الموقع منه لاحقًا
 export const completeGuest=(u,b,email,pass,verified)=>run("UPDATE users SET email=?,pass=?,email_verified=?,phone=?,age_ok=1,terms_version=?,terms_at=datetime('now'),marketing_opt_in=?,marketing_opt_in_at=? WHERE id=?",email,pass,verified?1:0,phoneTaken(u.phone,u.id)?null:u.phone,TERMS_VERSION,b.marketing===true?1:0,b.marketing===true?new Date().toISOString():null,u.id);
 // زائر له حساب سابق: تنتقل محادثاته ومهامه إليه ثم يُحذف حساب الزائر. اختبار guest-signup يكشف أي جدول جديد يشير إلى users ولم يُذكر هنا
@@ -39,6 +43,7 @@ for(const t of GUEST_DROPS)run(`DELETE FROM ${t} WHERE user_id=?`,from);
 for(const m of GUEST_MOVES){const[t,c]=m.split('.');run(`UPDATE OR IGNORE ${t} SET ${c}=? WHERE ${c}=?`,to,from);run(`DELETE FROM ${t} WHERE ${c}=?`,from)}
 run("UPDATE OR IGNORE reports SET target_id=? WHERE type='user' AND target_id=?",to,from);
 run("DELETE FROM settings WHERE key=? OR (key LIKE 'chatread:%' AND (key LIKE ? OR key LIKE ?))",'avatar:'+from,`chatread:${from}:%`,`chatread:%:${from}`);
+run("UPDATE settings SET value=?||substr(value,instr(value,'|')) WHERE key>='voice:' AND key<'voice;' AND value LIKE ?",String(to),from+'|%');
 run('DELETE FROM users WHERE id=?',from)});
 // أنهى مهمته ولم يسجّل: الواجهة تعرض له نافذة تسجيل لا تُغلق
 const mustSignup=id=>!!get("SELECT 1 x FROM agreements WHERE (a_id=? OR b_id=?) AND task_state IN ('finish_requested','done') LIMIT 1",id,id);
@@ -47,7 +52,7 @@ const mustSignup=id=>!!get("SELECT 1 x FROM agreements WHERE (a_id=? OR b_id=?) 
 const MAIL_TYPOS={'gmail.com':'gnail.com gamil.com gmial.com gmai.com gmal.com gmil.com gmaill.com gimail.com gemail.com gmail.con gmail.co gmail.cm gmail.om','hotmail.com':'hotmial.com hotmal.com hotmai.com hotmil.com homail.com hotmaill.com hotmail.con hotmail.co','outlook.com':'outlok.com outlock.com outloo.com outlook.con outlook.co','icloud.com':'iclod.com icoud.com iclould.com icloude.com icloud.con icloud.co','yahoo.com':'yaho.com yahooo.com yhoo.com yahoo.con'};
 const mailTypo=email=>{const at=email.lastIndexOf('@'),d=email.slice(at+1);for(const right in MAIL_TYPOS)if(MAIL_TYPOS[right].split(' ').includes(d))throw err(400,`تأكد من كتابة البريد: هل تقصد ${email.slice(0,at)}@${right}؟`)};
 // guest: زائر يراسل محلًا باسمه وجواله فقط. يكمل حسابه لاحقًا من /me/email
-route('POST','/register',async c=>{hitOr429('reg|'+c.net,+(process.env.REGISTER_PER_HOUR)||20);const b=c.b,guest=!!b.guest,region=b.region&&!guest?openRegion(b.region):null,name=str(b.name,2,60,'الاسم'),email=guest?`guest-${crypto.randomBytes(8).toString('hex')}@guest.invalid`:str(b.email,5,120,'البريد').toLowerCase(),city=region?region.city:str(b.city||'',0,60,'المدينة');if(cityGate()&&!city.trim())throw err(400,'اختر مدينتك');
+route('POST','/register',async c=>{hitOr429('reg|'+c.net,+(process.env.REGISTER_PER_HOUR)||20);const b=c.b,guest=!!b.guest,region=b.region&&!guest?openRegion(b.region):null,name=checkName(b.name),email=guest?`guest-${crypto.randomBytes(8).toString('hex')}@guest.invalid`:str(b.email,5,120,'البريد').toLowerCase(),city=region?region.city:str(b.city||'',0,60,'المدينة');if(cityGate()&&!city.trim())throw err(400,'اختر مدينتك');
 if(!guest){if(!/^\S+@\S+\.\S+$/.test(email))throw err(400,'البريد غير صالح');str(b.password,8,100,'كلمة المرور');if(!/^[^\s@<>\"'`]+@[^\s@<>\"'`]+\.[^\s@<>\"'`]+$/.test(email))throw err(400,'البريد الإلكتروني غير صالح');mailTypo(email)}if(!b.terms)throw err(400,'يجب قبول الشروط وسياسة الخصوصية');if(!b.age)throw err(400,'التسجيل متاح لمن عمره 18 سنة فأكثر');
 const acct=region||!guest&&b.account_type==='helper'?'helper':'client',cr=acct==='helper'?crNumber(b.cr_number):null,spec=b.skill_ids!==undefined?resolveSkills(b.skill_ids):null,secIds=spec?spec.catIds:cleanSections(b.category_ids);if(acct==='helper'&&!secIds.length)throw err(400,'اختر قسمًا واحدًا على الأقل لتقديم الخدمات');if(acct==='client'&&secIds.length)throw err(400,'الأقسام للمساعدين فقط');const hty=['establishment','company'].includes(b.helper_type)?b.helper_type:null;if(acct==='helper'&&!hty)throw err(400,'التسجيل متاح للمؤسسات والشركات فقط');const phone=checkPhone(b.phone);if(guest)hitOr429('guest|'+phone,5);if(phoneTaken(phone))throw err(400,DUP);const passHash=guest?'!':await hashAsync(String(b.password));let id;try{id=Number(run('INSERT INTO users(name,email,pass,city,role,account_type,email_verified,marketing_opt_in,marketing_opt_in_at) VALUES(?,?,?,?,?,?,?,?,?)',name,email,passHash,city,'user',acct,guest||VERIFY_REQUIRED?0:1,b.marketing?1:0,b.marketing?new Date().toISOString():null).lastInsertRowid)}catch{throw err(400,DUP)}
 if(acct==='helper'){run('UPDATE users SET helper_type=?,cr_number=? WHERE id=?',hty,cr,id)}
@@ -72,14 +77,14 @@ run('UPDATE login_attempts SET n=MAX(0,n-1) WHERE k IN (?,?)',ipK,acK); // نج�
 if(!u.active)throw err(403,'الحساب معطّل');run('DELETE FROM login_attempts WHERE k=?',k);return u};
 route('POST','/login',async c=>{const u=await signIn(c,c.b.email,c.b.password);if(c.u?.guest&&!related(c.u.id,u.id))mergeGuest(c.u.id,u.id);startSession(c.res,u.id);return{ok:1}});
 route('POST','/logout',c=>{run('DELETE FROM sessions WHERE token=?',sha(c.tok||''));return{ok:1}});
-route('GET','/me',c=>{const cities={gate:cityGate(),open:openedCities(),all:SA_CITIES};return c.u?{user:{...c.u,avatar:get('SELECT value FROM settings WHERE key=?','avatar:'+c.u.id)?.value||null,...(c.u.guest&&{must_signup:mustSignup(c.u.id)})},done:shopDone(c.u.id),supervisor:supAssignments(c.u).length>0,unread:get('SELECT COUNT(*) n FROM notifications WHERE user_id=? AND read=0',c.u.id).n,chatUnread:chatUnreadOf(c.u.id),city_status:cityStatus(c.u),cities}:{user:null,cities}});
+route('GET','/me',c=>{const cities={gate:cityGate(),open:openedCities(),all:SA_CITIES};return c.u?{user:{...c.u,avatar:get('SELECT value FROM settings WHERE key=?','avatar:'+c.u.id)?.value||null,...(c.u.guest&&{must_signup:mustSignup(c.u.id)})},done:shopDone(c.u.id),supervisor:supAssignments(c.u).length>0,unread:get('SELECT COUNT(*) n FROM notifications WHERE user_id=? AND read=0',c.u.id).n,chatUnread:chatUnreadOf(c.u.id),calls:callsOn,ringing:inCall(c.u.id),city_status:cityStatus(c.u),cities}:{user:null,cities}});
 route('POST','/me/location',c=>{const u=need(c);if(c.b.clear){run('UPDATE users SET lat=NULL,lng=NULL WHERE id=?',u.id);if(u.account_type==='helper')run('UPDATE users SET map_url=NULL WHERE id=?',u.id);return{ok:1,cleared:1}}
 const lat=Number(c.b.lat),lng=Number(c.b.lng);if(!Number.isFinite(lat)||!Number.isFinite(lng)||lat<-90||lat>90||lng<-180||lng>180)throw err(400,'إحداثيات الموقع غير صالحة');
 const la=Math.round(lat*1e5)/1e5,ln=Math.round(lng*1e5)/1e5;run('UPDATE users SET lat=?,lng=? WHERE id=?',la,ln,u.id);
 if(u.account_type==='helper')run('UPDATE users SET map_url=? WHERE id=?','https://www.google.com/maps?q='+la+','+ln,u.id);return{ok:1,lat:la,lng:ln}});
 route('POST','/me/city',c=>{const u=need(c),city=str(c.b.city||'',1,60,'المدينة').trim();if(!city)throw err(400,'اختر مدينتك');if(city!==u.city){hitOr429('move|'+u.id,20);run('UPDATE users SET city=? WHERE id=?',city,u.id);cityRecheck(u.id,u.city)}return{ok:1,city,city_status:cityStatus({...u,city})}});
 route('POST','/profile',c=>{const u=need(c),ph=String(c.b.phone||'').replace(/[\s-]/g,'');
-let phone=null;if(normPhoneInput(ph)){phone=checkPhone(ph)}const name=str(c.b.name,2,60,'الاسم');
+let phone=null;if(normPhoneInput(ph)){phone=checkPhone(ph)}const name=checkName(c.b.name);
 const moved=c.b.city!==undefined&&String(c.b.city||'').trim()!==String(u.city||'');if(moved)hitOr429('move|'+u.id,20);
 if(phone&&phone!==u.phone){hitOr429('ph|'+u.id,10);if(phoneTaken(phone,u.id))throw err(409,PHONE_TAKEN)}
 const ad=str(c.b.address||'',0,200,'العنوان');
@@ -89,7 +94,7 @@ run('UPDATE users SET name=?,city=COALESCE(?,city),phone=COALESCE(?,phone),addre
 route('GET','/pledge',c=>{const u=need(c),s=SET();return{ready:!!(s.org_name&&s.org_cr&&s.dispute_clause),accepted:!!get('SELECT 1 x FROM pledges WHERE user_id=? AND version=?',u.id,PV),org:s.org_name||'',org_cr:s.org_cr||'',body:pledgeBody(s)}});
 route('POST','/pledge',c=>{const u=need(c),s=SET();if(!(s.org_name&&s.org_cr&&s.dispute_clause))throw err(400,'التعهد غير مفعّل بعد، تواصل مع الإدارة');if(!c.b.accept)throw err(400,'يجب تحديد الموافقة');
 if(get('SELECT 1 x FROM pledges WHERE user_id=? AND version=?',u.id,PV))return{ok:1};
-const name=str(c.b.name,2,60,'الاسم');
+const name=checkName(c.b.name);
 const text=`تعهد والتزام بسداد عمولة المنصة\n\nالمتعهِّد: ${name}.\nلصالح: ${s.org_name}، سجل تجاري رقم ${s.org_cr}، مالكة منصة «مُصلح».\n\n﴿وَأَوْفُوا بِالْعَهْدِ إِنَّ الْعَهْدَ كَانَ مَسْئُولًا﴾\n\n${pledgeBody(s)}`;
 tx(()=>{run('UPDATE users SET name=? WHERE id=?',name,u.id);reviewAgain(u,name!==u.name);run('INSERT INTO pledges(user_id,version,ip,ua,text) VALUES(?,?,?,?,?)',u.id,PV,`${c.ip}`,String(c.ua||'').slice(0,200),text)});return{ok:1}});
 route('POST','/me/account-type',c=>tx(()=>{const u=need(c),t=c.b.type;if(!['client','helper'].includes(t))throw err(400,'نوع غير صالح');
@@ -98,9 +103,9 @@ if(t==='helper'){const ht=['establishment','company'].includes(c.b.helper_type)?
 run("UPDATE users SET account_type='client' WHERE id=?",u.id);run('DELETE FROM user_sections WHERE user_id=?',u.id);return{ok:1,closed_city:cityRecheck(u.id,u.city)}}));
 const ownImage=(u,id)=>{const a=own(u,id);if(!a)throw err(400,'أرفق صورة');if(!/^image\//.test(get('SELECT mime FROM attachments WHERE id=?',a).mime))throw err(400,'يجب أن تكون الشهادة صورة');return a};
 route('POST','/me/cr',c=>tx(()=>{const u=need(c);const h=get('SELECT account_type,helper_type FROM users WHERE id=?',u.id);if(!h||h.account_type!=='helper'||!['establishment','company'].includes(h.helper_type))throw err(403,'السجل التجاري متاح للمؤسسات والشركات فقط');const cn=String(c.b.cr_number||'').replace(/\s/g,'');if(!/^\d{10}$/.test(cn))throw err(400,'السجل التجاري يتكون من 10 أرقام');run('UPDATE users SET cr_number=?,cr_verified=0 WHERE id=?',cn,u.id);return{ok:1}}));
-// التصدير يتبع قواعد المحادثة: رقم الطرف الآخر يبقى مخفيًا قبل الاتفاق. ما كتبه صاحب الحساب يُصدَّر كما هو
-route('GET','/me/export',c=>{const u=need(c);hitOr429('exp|'+u.id,10);const seen=new Map(),rvl=p=>{if(!seen.has(p))seen.set(p,revealPair(u.id,p));return seen.get(p)};return{exported_at:new Date().toISOString(),profile:{...get('SELECT name,email,city,phone,address,bio,role,account_type,created_at,terms_version,terms_at,ad_source,ad_campaign FROM users WHERE id=?',u.id),email:u.email},
-direct_messages:all('SELECT * FROM direct_messages WHERE from_id=? OR to_id=?',u.id,u.id).map(m=>({...m,body:m.from_id===u.id&&!String(m.body).startsWith('وصل مقدم الخدمة إلى الموقع.')?m.body:viewBody(m.body,m.from_id,u.id,rvl(m.from_id===u.id?m.to_id:m.from_id))})),pledges:all('SELECT version,text,accepted_at FROM pledges WHERE user_id=?',u.id),points:all('SELECT * FROM points_ledger WHERE user_id=?',u.id),
+// التصدير يتبع قواعد المحادثة: ما كتبه الطرف الآخر من أرقام يبقى مخفيًا. ما كتبه صاحب الحساب يُصدَّر كما هو
+route('GET','/me/export',c=>{const u=need(c);hitOr429('exp|'+u.id,10);return{exported_at:new Date().toISOString(),profile:{...get('SELECT name,email,city,phone,address,bio,role,account_type,created_at,terms_version,terms_at,ad_source,ad_campaign FROM users WHERE id=?',u.id),email:u.email},
+direct_messages:all('SELECT * FROM direct_messages WHERE from_id=? OR to_id=?',u.id,u.id).map(m=>({...m,body:m.from_id===u.id&&!String(m.body).startsWith('وصل مقدم الخدمة إلى الموقع.')?m.body:viewBody(m.body)})),pledges:all('SELECT version,text,accepted_at FROM pledges WHERE user_id=?',u.id),points:all('SELECT * FROM points_ledger WHERE user_id=?',u.id),
 specialties:all('SELECT s.name FROM user_skills us JOIN skills s ON s.id=us.skill_id WHERE us.user_id=?',u.id).map(x=>x.name)}});
 route('GET','/me/specialties',c=>{const u=need(c);return all('SELECT skill_id FROM user_skills WHERE user_id=?',u.id).map(x=>x.skill_id)});
 route('GET','/me/sections',c=>{const u=need(c);return all('SELECT category_id FROM user_sections WHERE user_id=?',u.id).map(x=>x.category_id)});
@@ -108,7 +113,7 @@ route('POST','/me/sections',c=>tx(()=>{const u=need(c);if(u.account_type!=='help
 route('POST','/me/bio',c=>{const u=need(c);run('UPDATE users SET bio=? WHERE id=?',str(c.b.bio||'',0,500,'النبذة')||null,u.id);return{ok:1}});
 const saveExtra=(uid,kind,number,att)=>run("INSERT INTO helper_extra(user_id,kind,number,attachment_id,updated_at) VALUES(?,?,?,?,datetime('now')) ON CONFLICT(user_id,kind) DO UPDATE SET number=excluded.number,attachment_id=excluded.attachment_id,updated_at=excluded.updated_at",uid,kind,number,att);
 route('POST','/me/extra',c=>tx(()=>{const u=need(c);const h=get('SELECT account_type FROM users WHERE id=?',u.id);if(h?.account_type!=='helper')throw err(403,'الأوراق الرسمية للمساعدين فقط');const kind=c.b.kind;if(!['logo','org'].includes(kind))throw err(400,'نوع ورقة غير صالح');const prev=get('SELECT attachment_id FROM helper_extra WHERE user_id=? AND kind=?',u.id,kind);const att=c.b.attachment_id?ownImage(u,c.b.attachment_id):(prev?prev.attachment_id:null);
-if(kind==='org'){const name=str(c.b.number,2,120,'اسم المؤسسة أو الشركة'),old=get("SELECT number FROM helper_extra WHERE user_id=? AND kind='org'",u.id)?.number;saveExtra(u.id,kind,name,null);return{ok:1,review:reviewAgain(u,!!old&&old!==name)}}
+if(kind==='org'){const name=checkName(c.b.number,'اسم المؤسسة أو الشركة',120),old=get("SELECT number FROM helper_extra WHERE user_id=? AND kind='org'",u.id)?.number;saveExtra(u.id,kind,name,null);return{ok:1,review:reviewAgain(u,!!old&&old!==name)}}
 if(!att)throw err(400,'أرفق شعار المساعد');
 if(kind==='logo'){saveExtra(u.id,kind,null,att);return{ok:1}}
 }));
@@ -136,6 +141,7 @@ run('DELETE FROM shop_products WHERE helper_id=?',u.id);run('DELETE FROM user_fo
 run("UPDATE bookings SET status='cancelled',updated_at=datetime('now') WHERE (client_id=? OR helper_id=?) AND status IN ('pending','proposed','accepted')",u.id,u.id);
 run("DELETE FROM settings WHERE key IN (?,?,?) OR (key LIKE 'oauth:google:%' AND value=?) OR (key>=? AND key<?) OR (key LIKE 'chatread:%' AND key LIKE ?)",'showcase:'+u.id,'hours:'+u.id,'target:yearly:'+u.id,String(u.id),`chatread:${u.id}:`,`chatread:${u.id};`,`chatread:%:${u.id}`);
 
+run("UPDATE ai_findings SET title='رقم تواصل في رسالة صوتية',reason='حُذف الحساب',evidence=NULL WHERE kind='voice_number' AND subject_id=?",u.id);
 run("DELETE FROM attachments WHERE user_id=? AND id NOT IN (SELECT attachment_id FROM direct_messages WHERE attachment_id IS NOT NULL)",u.id);
 run("UPDATE users SET name='مستخدم محذوف',email='deleted-'||id||'@deleted.invalid',pass=?,city=NULL,phone=NULL,national_id=NULL,address=NULL,short_address=NULL,map_url=NULL,iban=NULL,bio=NULL,lat=NULL,lng=NULL,cr_number=NULL,cr_verified=0,helper_type_request=NULL,perms='',push_enabled=0,notify_email=0,marketing_opt_in=0,marketing_opt_in_at=NULL,active=0,flagged=0,suspended_until=NULL,role='user' WHERE id=?",'!',u.id);
 cityRecheck(u.id,u.city);audit(u.id,'account_delete',`user:${u.id}`);return{ok:1}})});

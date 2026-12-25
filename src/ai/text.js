@@ -9,12 +9,56 @@ export const maskDigits=s=>latinDigits(s).replace(/\d{4,}/g,m=>m.slice(0,2)+'•
 const STRONG=['بدون عموله','خارج المنصه','تحويل مباشر','حول لي','حول علي','ادفع لي مباشر','نتفق خارج','بدون المنصه','لا تدفع عن طريق'];
 const WEAK=['واتساب','واتس','رقمي','سناب','تليجرام','تلقرام'];
 
-// يعيد درجة الاشتباه وأسبابها. hasAgreement: يوجد اتفاق قائم بين الطرفين (الجوال بعد الاتفاق مسموح، ولا يُحتسب).
-export const bypassSignals=(body,hasAgreement)=>{
+// ---------- أرقام التواصل ----------
+// الرقم يُكتب بالأرقام أو بالكلمات («صفر خمسة خمسة») أو بخلطهما. للمحادثة، وللنص المستخرج من الرسالة الصوتية
+const NUM_WORD=new Map(['صفر زيرو zero','واحد واحده وحده one','اثنين اثنان ثنين اتنين two','ثلاثه ثلاث تلاته three','اربعه اربع four','خمسه خمس five','سته ست six','سبعه سبع seven','ثمانيه ثماني ثمان ثمنيه تمانيه eight','تسعه تسع nine',
+  'عشره عشر عشرين ثلاثين تلاتين اربعين خمسين ستين سبعين ثمانين تمانين تسعين احدعش اثنعش ثلاثطعش اربعطعش خمسطعش ستطعش سبعطعش ثمنطعش تسعطعش ميه مئه مايه ميتين مئتين ثلاثميه اربعميه خمسميه ستميه سبعميه ثمانميه تسعميه'].flatMap((g,i)=>g.split(' ').map(w=>[w,i>9?'x':String(i)])));
+const FILL=new Set('و ثم بعدين وبعدين بعده وبعده يعني شرطه نقطه'.split(' '));
+const PLAIN_GAP=/^[\s\-.\u200b-\u200f\u061c\u2066-\u2069()\/+]*$/;
+// التاريخ ورابط خرائط Google ليسا رقم تواصل
+const DAY='(?:0?[1-9]|[12]\\d|3[01])',MON='(?:0?[1-9]|1[0-2])',YEAR='(?:20[2-4]\\d|14[4-6]\\d)',S='[-\\/.]';
+const TOKEN=new RegExp(`https?:\\/\\/(?:(?:www\\.|maps\\.)?google\\.[a-z.]+\\/(?:maps|\\?)|maps\\.app\\.goo\\.gl|goo\\.gl\\/maps)\\S*|(?<!\\d)(?:${DAY}${S}${MON}${S}${YEAR}|${YEAR}${S}${MON}${S}${DAY})(?!\\d)|\\d|\\p{L}[\\p{L}\\p{M}]*|[^\\d\\p{L}]+`,'gu');
+// يعيد [بداية، نهاية] كل رقم تواصل. المقاسات («120-240-35») وقوائم الأسعار («150، 200، 350») ليست أرقام تواصل
+export const findNumbers=s=>{
+  const t=latinDigits(s),out=[];let run=[],gap='';
+  const close=()=>{
+    const n=run.length,hits=[],join=(i,j)=>run.slice(i,j).map(x=>x.d).join('');
+    if(n>=7&&run.filter(x=>x.w).length>=3)hits.push([0,n]);
+    else if(n>=7){
+      for(let i=0,j;i<n;i=j){let glued=1,most=1;for(j=i+1;j<n&&run[j].plain&&!run[j].w&&!run[j-1].w;j++){glued=run[j].a===run[j-1].b?glued+1:1;most=Math.max(most,glued)}
+        const d=join(i,j);if(most>=7||d.length>=10||(d.length>=7&&t[run[i].a-1]==='+')||/^(?:0\d{6}|966\d{4}|5\d{8}$)/.test(d))hits.push([i,j])}
+      for(const m of join(0,n).matchAll(/(?:966|0)5\d{8}/g))if(!hits.some(([i,j])=>m.index<j&&m.index+m[0].length>i))hits.push([m.index,m.index+m[0].length]);
+    }
+    hits.sort((x,y)=>x[0]-y[0]).forEach(([i,j])=>out.push([run[i].a,run[j-1].b]));run=[];gap='';
+  };
+  for(const {0:x,index:a} of t.matchAll(TOKEN)){
+    const b=a+x.length,w=/^\p{L}/u.test(x)?normAr(x):'',d=/^\d$/.test(x)?x:NUM_WORD.get(w)||NUM_WORD.get(w.replace(/^و/,''));
+    if(d){run.push({a,b,d,w:!!w,plain:PLAIN_GAP.test(gap)});gap=''}
+    else if(/^[^\d\p{L}]/u.test(x)||(run.length&&FILL.has(w)))gap+=x;
+    else{close();if(/(?<![\d.])(?:966|0)5\d{8}(?!\d)/.test(x))out.push([a,b])}
+  }
+  close();return out;
+};
+export const maskText=s=>{const t=String(s??'');let r='',at=0;for(const[a,b]of findNumbers(t)){r+=t.slice(at,a)+'••••••';at=b}return r+t.slice(at)};
+// موضع رقم التواصل في نص مسموع، أو -1. الرقم يُنطق رقمًا رقمًا، ويسمع البرنامج بينه ما ليس منه («صفر 5.5 هو 1.2.3»)، فيُسمح بكلمتين غريبتين
+export const heardNumber=s=>{
+  const hit=findNumbers(s)[0];if(hit)return hit[0];
+  const u=[];let odd=0;
+  for(const {0:x,index:a} of latinDigits(s).matchAll(/\d+|\p{L}[\p{L}\p{M}]*/gu)){
+    const w=/^\d/.test(x)?'':normAr(x),d=w?NUM_WORD.get(w)||NUM_WORD.get(w.replace(/^و/,'')):x;
+    if(d)u.push({a,d,odd});else if(!FILL.has(w))odd++;
+  }
+  const i=u.findIndex((x,i)=>{const near=u.slice(i).filter(y=>y.odd-x.odd<=2).map(y=>y.d);
+    return near.filter(d=>d.length===1).length>=7&&near.filter(d=>/^\d$/.test(d)).length>=4||/(?:966|0)5\d{7}/.test(near.join(''))});
+  return i<0?-1:u[i].a;
+};
+
+// يعيد درجة الاشتباه وأسبابها. التواصل داخل المنصة في كل المراحل، فالجوال والبريد يُحتسبان قبل الاتفاق وبعده
+export const bypassSignals=body=>{
   const raw=latinDigits(body),compact=raw.replace(/[\s\-.]/g,''),n=normAr(raw),why=[];let score=0;
   if(/SA\d{22}/i.test(compact)){score+=2;why.push('رقم آيبان في المحادثة')}
-  if(/(?:\+?9665|009665|05)\d{8}/.test(compact)&&!hasAgreement){score+=1;why.push('رقم جوال قبل وجود اتفاق')}
-  if(/[\w.+-]+@[\w-]+\.[\w.]+/.test(raw)&&!hasAgreement){score+=1;why.push('بريد إلكتروني قبل وجود اتفاق')}
+  if(/(?:\+?9665|009665|05)\d{8}/.test(compact)){score+=1;why.push('رقم جوال في المحادثة')}
+  if(/[\w.+-]+@[\w-]+\.[\w.]+/.test(raw)){score+=1;why.push('بريد إلكتروني في المحادثة')}
   for(const k of STRONG)if(n.includes(k)){score+=2;why.push('عبارة: '+k);break}
   for(const k of WEAK)if(n.includes(k)){score+=1;why.push('عبارة: '+k);break}
   return{score,why};

@@ -1,6 +1,6 @@
 import {route, all, get, run, err, tx, adm, need, str, audit, hitOr429, autoOpenCity, cleanSections, saveSections, VERIFY_REQUIRED} from '../core.js';
 import {SA_CITIES} from '../saudi-cities.js';
-import {checkPhone, crNumber, PHONE_TAKEN, phoneTaken} from './account.js';
+import {checkPhone, crNumber, PHONE_TAKEN, phoneTaken, checkName} from './account.js';
 import {r2, latin, regionByCode, openRegion, newCode, currentSup, supAssignments, attachShop, supMoney, regionCounts, regionShops} from '../regions.js';
 
 const joinBase=()=>(process.env.APP_URL||'').replace(/\/$/,'');
@@ -13,7 +13,7 @@ route('POST','/join/(\\d+)/scan',c=>{hitOr429('joinscan|'+c.net,120);const r=reg
 route('POST','/join/(\\d+)/shop',c=>tx(()=>{const u=need(c),region=openRegion(c.p[0]);
 if(u.role!=='user'||supAssignments(u).length)throw err(403,'هذه الصفحة لتسجيل المحلات، وحسابك حساب إدارة أو إشراف');
 if(u.account_type==='helper'||u.helper_type||get('SELECT 1 x FROM agreement_commissions WHERE helper_id=?',u.id))throw err(409,'محلك مسجّل من قبل، والرمز للمحلات الجديدة فقط');
-const name=str(c.b.name,2,60,'اسم المحل'),type=['establishment','company'].includes(c.b.helper_type)?c.b.helper_type:null;if(!type)throw err(400,'التسجيل متاح للمؤسسات والشركات فقط');
+const name=checkName(c.b.name,'اسم المحل'),type=['establishment','company'].includes(c.b.helper_type)?c.b.helper_type:null;if(!type)throw err(400,'التسجيل متاح للمؤسسات والشركات فقط');
 const ids=cleanSections(c.b.category_ids);if(!ids.length)throw err(400,'اختر قسمًا واحدًا على الأقل لتقديم الخدمات');
 const phone=checkPhone(c.b.phone||u.phone),cr=crNumber(c.b.cr_number);if(phoneTaken(phone,u.id)){hitOr429('ph|'+u.id,10);throw err(409,PHONE_TAKEN)};
 run("UPDATE users SET name=?,phone=?,city=?,account_type='helper',helper_type=?,cr_number=COALESCE(?,cr_number) WHERE id=?",name,phone,region.city,type,cr,u.id);saveSections(u.id,ids);attachShop(u.id,region);return{ok:1,opened_city:autoOpenCity(u.id)}}));

@@ -51,7 +51,7 @@ export function pushEndpointOk(ep) {
   return [...PUSH_HOSTS, ...extra].some(h => u.hostname === h || u.hostname.endsWith('.' + h));
 }
 
-export async function sendWebPush(sub, plaintext, cfg) {
+export async function sendWebPush(sub, plaintext, cfg, ttl = 86400) {
   if (!pushEndpointOk(sub.endpoint)) throw new Error('endpoint غير مسموح');
   return fetch(sub.endpoint, {
     method: 'POST',
@@ -61,7 +61,7 @@ export async function sendWebPush(sub, plaintext, cfg) {
       Authorization: vapidHeader(sub.endpoint, cfg),
       'Content-Encoding': 'aes128gcm',
       'Content-Type': 'application/octet-stream',
-      TTL: '86400',
+      TTL: String(ttl),
       Urgency: 'high',
     },
     body: encryptPayload(sub.p256dh, sub.auth, plaintext),

@@ -666,7 +666,7 @@ assert.equal((await admin('/admin/supply-report')).s,404,'تقرير حد الت
 
 });
 
-test('استحقاق متقدم: وسيلة التواصل بعد الاعتماد، والشكوى، وعكس العمولة عند عدم الإثبات',async()=>{
+test('استحقاق متقدم: لا تظهر وسيلة التواصل بعد الاعتماد، والشكوى، وعكس العمولة عند عدم الإثبات',async()=>{
 const cat=(await cl()('/skills')).j.categories.find(c=>c.name==='سباكة').id;
 const o=cl();const rg=await o('/register','POST',{name:'عميل شكوى',email:'ztc1@t.sa',password:'12345678',terms:1,age:1,phone:ph(),city:'جدة'});assert.equal(rg.s,200,'تسجيل العميل');
 await o('/profile','POST',{name:'عميل شكوى',phone:'0500008001'}); await vfy(o);
@@ -678,10 +678,9 @@ const admin=cl();await admin('/login','POST',{email:'admin@t.sa',password:'12345
 await admin('/admin/settings','POST',{bank_name:'بنك',account_name:'مؤسسة المساعد',iban:'SA0380000000608010167519',commission_percent:2,commission_grace_days:3});
 const aid=(await o(`/direct/${hid}/agreements`,'POST',{amount:700,description:'اختبار الشكوى'})).j.id;
 const gr=await o(`/direct/${hid}/agreements`);assert.ok(Array.isArray(gr.j),'قائمة الاتفاقات: '+gr.s+' '+JSON.stringify(gr.j).slice(0,120));const before=gr.j.find(x=>x.id===aid);
-assert.ok(!before.peer_phone,'لا تظهر وسيلة التواصل قبل الاعتماد');
+assert.ok(before,'الاتفاق في القائمة');
 await h(`/agreements/${aid}/approve`,'POST');
-const afterApprove=(await o(`/direct/${hid}/agreements`)).j.find(x=>x.id===aid);
-assert.equal(afterApprove.peer_phone,'0500008002','يظهر الرقم بعد الموافقة على الاتفاق');
+for(const p of [`/direct/${hid}/agreements`,'/agreements/'+aid]){const t=JSON.stringify((await o(p)).j);assert.ok(!t.includes('0500008002')&&!t.includes('ztc2@t.sa'),'لا يظهر جوال الطرف الآخر ولا بريده حتى بعد الموافقة: '+p)}
 await finishTask(aid,h,o);await payCash(aid);
 const st=()=>{const d=new DatabaseSync(DBF);const r=d.prepare('SELECT status,amount FROM agreement_commissions WHERE agreement_id=?').get(aid);d.close();return r};
 assert.equal(st().status,'due','الدفع كاش: العمولة مستحقة حتى يسددها المساعد');
@@ -1209,7 +1208,7 @@ const list=(await o(`/direct/${hid}/agreements`)).j.find(g=>g.id===pl.j.id);
 assert.equal(list.total_amount,180);assert.equal(list.discount_amount,20);assert.ok(list.discount_code_id);
 });
 
-test('إخفاء الأرقام: تُطمس في الشات حتى الموافقة على الاتفاق',async()=>{
+test('إخفاء الأرقام: لا تظهر في الشات قبل الاتفاق ولا بعده',async()=>{
 const cat=(await cl()('/skills')).j.categories.find(c=>c.name==='سباكة').id;
 const o=cl();await o('/register','POST',{name:'عميل طمس',email:'ztm1@t.sa',password:'12345678',terms:1,age:1,phone:ph(),city:'جدة'});
 await o('/profile','POST',{name:'عميل طمس',phone:'0500009001'});await vfy(o);
@@ -1222,10 +1221,9 @@ assert.ok(before,'الرسالة موجودة');assert.ok(!before.body.includes(
 assert.equal(before.phone_hidden,true,'يظهر إشعار الرقم المطموس');
 const prop=await h(`/direct/${cid}/agreements`,'POST',{amount:100,description:'تركيب'});assert.equal(prop.s,200,'المتجر يقترح اتفاقًا');assert.equal((await o(`/agreements/${prop.j.id}/approve`,'POST')).s,200,'موافقة العميل على الاتفاق');
 const after=(await o(`/direct/${hid}`)).j.messages.find(m=>m.body.includes('تواصل'));
-assert.ok(after.body.includes('0500009002'),'يظهر الرقم كاملًا بعد الموافقة على الاتفاق');
-assert.ok(!after.phone_hidden,'يختفي الإشعار بعد الموافقة على الاتفاق');
+assert.ok(!after.body.includes('0500009002')&&after.phone_hidden,'يبقى مخفيًا بعد الموافقة على الاتفاق');
 const hv=(await h(`/direct/${cid}`)).j.messages.find(m=>m.body.includes('تواصل'));
-assert.ok(hv.body.includes('0500009002'),'يظهر للمساعد أيضًا بعد القبول');
+assert.ok(!hv.body.includes('0500009002'),'ومخفيًا عند كاتبه أيضًا');
 });
 
 test('رقم الجوال: 10 أرقام بالضبط تبدأ بـ 05 عند التسجيل',async()=>{
@@ -1335,7 +1333,7 @@ assert.equal((await o(`/agreements/${aid}/start-task`,'POST')).s,403,'العمي
 assert.equal((await h(`/agreements/${aid}/start-task`,'POST')).s,200,'المساعد يبدأ المهمة');
 assert.equal(row().task_state,'started');
 assert.equal((await h(`/agreements/${aid}/arrived`,'POST')).s,200,'المساعد يؤكد الوصول');
-{const d=new DatabaseSync(DBF);const m=d.prepare("SELECT body FROM direct_messages WHERE from_id=? AND to_id=? ORDER BY id DESC LIMIT 1").get(hid,cid);d.close();assert.ok(m&&m.body.includes('0500000892'),'العميل يرى رقم الفني');}
+{const d=new DatabaseSync(DBF);const m=d.prepare("SELECT body FROM direct_messages WHERE from_id=? AND to_id=? ORDER BY id DESC LIMIT 1").get(hid,cid);d.close();assert.ok(m?.body.startsWith('وصل مقدم الخدمة إلى الموقع.')&&!m.body.includes('0500000892'),'يصل خبر الوصول بلا رقم الفني');}
 assert.equal((await h(`/agreements/${aid}/finish-task`,'POST')).s,403,'المساعد لا ينهي المهمة');
 assert.equal((await o(`/agreements/${aid}/finish-task`,'POST')).s,200,'العميل ينهي المهمة');
 assert.equal((await h(`/agreements/${aid}/labor`,'POST',{labor:0})).s,400,'قيمة شغل اليد يجب أن تكون صحيحة');
@@ -1362,7 +1360,7 @@ assert.equal((await admin('/admin/users/'+uid+'/account-type','POST',{account_ty
 assert.deepEqual(row(),{account_type:'client',helper_type:'',sections:0});
 });
 
-test('عند «وصلت» يصل رقم كل طرف للآخر، وتظهر حالة نسبة المنصة للفني بعد شغل اليد',async()=>{
+test('عند «وصلت» لا يصل رقم أي طرف للآخر، وتظهر حالة نسبة المنصة للفني بعد شغل اليد',async()=>{
  const o=await reg('arv1');const cat=(await o('/skills')).j.categories[0].id;
  const h=cl();await h('/register','POST',{name:'مساعد وصول',email:'arv2@t.sa',password:'12345678',terms:1,age:1,phone:ph(),city:'جدة',account_type:'helper',helper_type:'establishment',category_ids:[cat]});
  await h('/profile','POST',{name:'مساعد وصول',phone:ph()});await vfy(h);
@@ -1373,9 +1371,11 @@ test('عند «وصلت» يصل رقم كل طرف للآخر، وتظهر حا
  await h(`/agreements/${a}/start-task`,'POST');
  assert.equal((await h(`/agreements/${a}/arrived`,'POST')).s,200);
  const toClient=(await o('/direct/'+hid)).j.messages.map(m=>m.body).join('\n'),toHelper=(await h('/direct/'+cid)).j.messages.map(m=>m.body).join('\n');
- assert.ok(toClient.includes('رقم مقدم الخدمة')&&toClient.includes(hph),'العميل يستلم رقم الفني');assert.ok(!toClient.includes(cph),'العميل لا يرى رقمه في بطاقة الوصول');
- assert.ok(toHelper.includes('رقم العميل')&&toHelper.includes(cph),'الفني يستلم رقم العميل');
- await o('/direct/'+hid,'POST',{body:'📍 موقع العميل\nhttps://www.google.com/maps?q=24.713600,46.675300'});const lm=(await h('/direct/'+cid)).j.messages.at(-1);assert.ok(lm.body.includes('24.713600,46.675300'),'إحداثيات الموقع لا تُخفى');assert.ok(!toHelper.includes(hph),'الفني لا يرى رقمه في بطاقة الوصول');
+ assert.ok(toClient.includes('وصل مقدم الخدمة إلى الموقع.')&&toClient.includes('التاريخ والوقت'),'يصل خبر الوصول مع وقته');
+ {const x=new DatabaseSync(DBF);x.prepare('INSERT INTO direct_messages(from_id,to_id,body) VALUES(?,?,?)').run(hid,cid,`وصل مقدم الخدمة إلى الموقع.\nرقم مقدم الخدمة: ${hph}\nرقم العميل: ${cph}\nالتاريخ والوقت: 01/12/2026 - 5:10 م`);x.close()}
+ const old=(await o('/direct/'+hid)).j.messages.at(-1).body;assert.equal(old,'وصل مقدم الخدمة إلى الموقع.\nالتاريخ والوقت: 01/12/2026 - 5:10 م','رسالة وصول قديمة: بلا أرقام، ووقتها كما هو');
+ for(const t of [toClient,toHelper])assert.ok(!t.includes(cph)&&!t.includes(hph)&&!t.includes('••'),'لا رقم لأي طرف');
+ await o('/direct/'+hid,'POST',{body:'📍 موقع العميل\nhttps://www.google.com/maps?q=24.713600,46.675300'});const lm=(await h('/direct/'+cid)).j.messages.at(-1);assert.ok(lm.body.includes('24.713600,46.675300'),'إحداثيات الموقع لا تُخفى');
  await o(`/agreements/${a}/finish-task`,'POST');
  await h(`/agreements/${a}/labor`,'POST',{labor:300});
  const row=(await h('/direct/'+cid+'/agreements')).j.find(x=>x.id===a);
@@ -1547,7 +1547,7 @@ assert.equal((await a('/admin/cities/close','POST',{city:'جدة'})).s,200);
 assert.equal((await h('/profile','POST',{name:'مدينة jtech',city:'جدة'})).s,200);
 assert.equal((await cl('/me')).j.city_status,'soon','المدينة التي أغلقها المشرف لا تُفتح تلقائيًا');
 assert.equal((await a('/admin/cities/open','POST',{city:'جدة'})).s,200);assert.equal((await cl('/me')).j.city_status,'open');
-const r2city=async()=>JSON.stringify((await (async()=>{const x=mk();await reg(x,'rcheck'+Date.now()+'@t.sa','الرياض');return x('/me')})()).j.city_status)==='"open"';
+const r2city=async()=>JSON.stringify((await (async()=>{const x=mk();await reg(x,'rcheck@t.sa','الرياض');return x('/me')})()).j.city_status)==='"open"';
 // إغلاق تلقائي: آخر مساعد يغادر فتُغلق المدينة، ويعود فتنفتح
 const h2=mk();await reg(h2,'jtech2@t.sa','جدة');await h2('/me/account-type','POST',{type:'helper',helper_type:'company',category_ids:[cats[0].id]});
 assert.equal((await h('/me/account-type','POST',{type:'client'})).j.closed_city,null,'ما زال في جدة مساعد آخر');

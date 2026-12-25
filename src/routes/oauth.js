@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import {route, get, run, err, str, hitOr429, hashAsync, startSession, TERMS_VERSION, notifySignup, autoOpenCity} from '../core.js';
 import {saveAdSource} from './visits.js';
 import {completeGuest, mergeGuest} from './account.js';
+import {maskText} from '../ai/text.js';
 
 let certCache = {at: 0, keys: []};
 const b64u = s => Buffer.from(s, 'base64url');
@@ -69,6 +70,7 @@ export async function resolveGoogleUser(p, b, guest) {
       let name = String(p.name || '').trim().slice(0, 60);
       if (name.length < 2) name = String(p.email).split('@')[0].slice(0, 60);
       if (name.length < 2) name = 'مستخدم';
+      name = maskText(name);
       const pass = await hashAsync(crypto.randomBytes(32).toString('hex'));
       const id = guest ? guest.id : Number(run('INSERT INTO users(name,email,pass,city,role,account_type,email_verified) VALUES(?,?,?,?,?,?,?)', name, email, pass, '', 'user', 'client', 1).lastInsertRowid);
       if (guest) { completeGuest(guest, b, email, pass, 1); run('DELETE FROM sessions WHERE user_id=?', id); }

@@ -87,7 +87,7 @@ export const raise=(manager,f)=>{
   const r=run('INSERT OR IGNORE INTO ai_findings(manager,kind,severity,subject_type,subject_id,title,reason,evidence,proposal,status,dedupe_key) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
     manager,f.kind,sev,f.subject_type||null,f.subject_id??null,String(f.title).slice(0,160),String(f.reason).slice(0,600),f.evidence?JSON.stringify(f.evidence).slice(0,3000):null,f.proposal?JSON.stringify(f.proposal):null,f.proposal?'pending':'open',String(f.dedupe).slice(0,200));
   if(!r.changes)return 0;
-  if(sev==='high'){for(const a of admins())notify(a.id,'تنبيه ذكي: '+String(f.title).slice(0,100),'#/manage/ai',{mail:false})}
+  if(sev==='high'){for(const a of admins())notify(a.id,'تنبيه ذكي: '+String(f.title).slice(0,100),'#/manage/ai/find',{mail:false})}
   return Number(r.lastInsertRowid);
 };
 

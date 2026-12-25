@@ -46,7 +46,7 @@ export const rules={
     const pairs=new Map();
     for(const m of rows){
       const has=!!c.get("SELECT 1 x FROM agreements WHERE ((a_id=? AND b_id=?) OR (a_id=? AND b_id=?)) AND status IN ('agreed','completion_requested','completed','disputed')",m.from_id,m.to_id,m.to_id,m.from_id);
-      const s=bypassSignals(m.body,has);if(s.score<min_score)continue;
+      const s=bypassSignals(m.body);if(s.score<min_score)continue;
       const lo=Math.min(m.from_id,m.to_id),hi=Math.max(m.from_id,m.to_id),k=lo+'-'+hi+':'+String(m.created_at).slice(0,10);
       const p=pairs.get(k)||{lo,hi,day:String(m.created_at).slice(0,10),ids:[],why:new Set(),score:0,from:m.from_id,ex:maskDigits(m.body.slice(0,100)),has};
       p.ids.push(m.id);s.why.forEach(w=>p.why.add(w));p.score=Math.max(p.score,s.score);pairs.set(k,p);

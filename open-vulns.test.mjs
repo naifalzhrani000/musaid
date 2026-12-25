@@ -136,11 +136,11 @@ test('المحظور لا تصله الرسائل أيضًا، وتعود للط
   assert.equal(await list('P'), 'رسالة قبل الحظر');
 });
 
-test('قائمة المحادثات تخفي رقم الجوال قبل الاتفاق كما تخفيه المحادثة، وتظهره بعده', async () => {
+test('قائمة المحادثات تخفي رقم الجوال كما تخفيه المحادثة، قبل الاتفاق وبعده', async () => {
   const db = new DatabaseSync(DBF); db.exec('PRAGMA busy_timeout=5000');
   db.prepare('INSERT INTO direct_messages(from_id,to_id,body) VALUES(?,?,?)').run(ids.C, ids.P, 'رقمي 0555123456');
   const seen = async () => { const l = (await call('P', '/chats')).j.find(x => x.peer === ids.C), d = (await call('P', `/direct/${ids.C}`)).j.messages.at(-1); assert.equal(l.body, d.body, 'المعاينة مثل المحادثة'); return l.body; };
   assert.ok(!(await seen()).includes('0555123456'));
   db.prepare("INSERT INTO agreements(a_id,b_id,amount,description,status) VALUES(?,?,100,'اتفاق','agreed')").run(ids.C, ids.P); db.close();
-  assert.ok((await seen()).includes('0555123456'));
+  assert.ok(!(await seen()).includes('0555123456'));
 });

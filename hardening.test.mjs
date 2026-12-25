@@ -176,6 +176,14 @@ test('جوال حساب آخر: رد لا يؤكد وجوده، وأكواد ا�
   for (const p of ['/login', '/register', '/contact']) for (const body of ['null', '[]', '5']) assert.equal((await call(null, p, 'POST', body, {'x-forwarded-for': '192.0.2.77'})).s, 400, p + ' ' + body);
 });
 
+test('المكالمات مغلقة ما لم يُضبط خادمها، والرسالة الصوتية تصل حينها فورًا بلا نص', async () => {
+  const s = shop(), c = mk(); run("UPDATE agreements SET task_state='arrived' WHERE id=?", deal(s, c));
+  assert.equal((await call(c, '/me')).j.calls, false); assert.equal((await call(c, `/direct/${s.id}/call`, 'POST', {offer: 'v=0'})).s, 404);
+  const up = await call(c, '/upload-audio', 'POST', {data: 'data:audio/ogg;base64,' + Buffer.from('OggS' + '.'.repeat(400)).toString('base64')});
+  assert.equal((await call(c, '/direct/' + s.id, 'POST', {attachment_id: up.j.id})).s, 200);
+  assert.deepEqual((await call(s, '/direct/' + c.id)).j.messages.map(m => [m.body, m.mime]), [['مرفق', 'audio/ogg']]);
+});
+
 test('رفع ملف بلا دخول يُرفض قبل استقبال محتواه', async () => {
   const status = await new Promise((ok, no) => { const q = http.request({port: PORT, path: '/api/upload', method: 'POST', headers: {'content-type': 'application/json', 'content-length': 6e6}}, r => { ok(r.statusCode); q.destroy() }); q.on('error', no); q.setTimeout(4000, () => no(new Error('الخادم ينتظر المحتوى'))); q.write('{"data":"') });
   assert.equal(status, 401);
