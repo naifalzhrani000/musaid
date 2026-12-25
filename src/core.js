@@ -249,6 +249,9 @@ const userOf=t=>ownerPromote(t?get('SELECT u.id,u.name,CASE WHEN u.pass=\'!\' TH
 const need=c=>{if(!c.u)throw err(401,'سجّل الدخول أولًا');return c.u};
 const verified=c=>{const u=need(c);if(!u.email_verified&&VERIFY_REQUIRED)throw err(403,u.guest?'أكمل حسابك ببريدك أولًا':'فعّل بريدك الإلكتروني أولًا');return u};
 const adm=c=>{if(need(c).role!=='admin')throw err(403,'غير مصرح');return c.u};
+// اكتمال بيانات المحل: لعداد الواجهة ولتذكير مركز الذكاء. السجل التجاري اختياري، فلا يدخل في النسبة
+export const shopDone=id=>{const x=get("SELECT account_type t,helper_type ht,cr_number cr,phone,city,lat,TRIM(COALESCE(bio,'')) bio,(SELECT value FROM settings WHERE key='avatar:'||u.id) logo,(SELECT COUNT(*) FROM user_sections WHERE user_id=u.id) specs FROM users u WHERE id=?",id);if(x?.t!=='helper')return null;
+const has={logo:x.logo,bio:x.bio,loc:x.lat!=null,phone:x.phone,city:x.city,specs:x.specs},K=Object.keys(has),left=K.filter(k=>!has[k]);return{pct:Math.round(100-left.length*100/K.length),left,cr:!x.cr&&['establishment','company'].includes(x.ht)}};
 // صاحب المنصة: مدير بريده الموثّق ضمن ADMIN_EMAIL. لا يغيّر حساب مدير آخر (كلمة المرور أو الدور أو الإيقاف) ولا يستعيد نسخة إلا هو
 export const isOwner=u=>!!u&&u.role==='admin'&&u.email_verified===1&&ADMINS.has(String(u.email).toLowerCase());
 export const guardAdmin=(a,t)=>{if(t&&t.role==='admin'&&t.id!==a.id&&!isOwner(a))throw err(403,'حساب مدير آخر لا يغيّره إلا صاحب المنصة')};

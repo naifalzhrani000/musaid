@@ -93,8 +93,8 @@ window.EN_DICT = {
  'الإشعارات والتواصل':'Notifications and contact','الأمان':'Security',
  'النقاط والمحفظة':'Points and wallet','الرصيد الحالي':'Current balance','نقطة':'points',
  'تُضاف النقاط عند اكتمال مهمة مؤهلة':'Points are added when an eligible task is completed','الاسم':'Name','صورة':'Photo',
- 'أضف صور أعمالك':'Add photos of your work','اكمل ملفك الشخصي':'Complete your profile',
- 'أضف الجوال والمدينة والنبذة':'Add phone, city and bio','ومعرض أعمالك':'and your portfolio','لزيادة فرص ظهورك':'to get more visibility',
+ 'أضف صور أعمالك':'Add photos of your work','أكمل بيانات محلك':'Complete your store details','بيانات محلك مكتملة':'Your store details are complete','باقي:':'Left:','يمكنك إضافة:':'You can add:','الشعار':'Logo','مدينة المحل':'Store city','موقع المحل':'Store location','قسم الخدمات':'Service category','اكتملت بيانات محلك':'Your store details are complete','نبذة عن الفني أو المحل':'About the technician or store','خبرتك والخدمات التي تقدمها':'Your experience and the services you offer','تظهر للعملاء في صفحة محلك، وتُخفى منها أرقام الجوال':'Customers see it on your store page, with phone numbers hidden','نبذة':'About',
+ 
  'رصيد النقاط':'Points balance','الرصيد المالي':'Financial balance','عمولة اتفاق مستحقة':'Agreement commission due',
  'تفاصيل الرصيد':'Balance details','الاسم والجوال والعنوان':'Name, phone and address','إدارة الموقع':'Site admin',
  'لوحة الإدارة':'Admin panel','شروط النقاط':'Points terms','عند وصول رسالة جديدة في محادثاتك':'When a new message arrives in your chats',

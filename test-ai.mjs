@@ -147,6 +147,16 @@ test('النزاع: ملخص حقائق دون حسم',async()=>{
   assert.equal(db(d=>d.prepare('SELECT status,dispute_decision FROM agreements WHERE id=?').get(g)).dispute_decision,null);
 });
 
+test('تذكير إكمال الملف: يطلب نواقص العداد نفسها، ولا يصل لمن اكتمل',async()=>{
+  const shop=async e=>{const s=await reg(e);assert.equal((await s('/me/account-type','POST',{type:'helper',helper_type:'establishment',category_ids:[(await s('/skills')).j.categories[0].id]})).s,200);db(d=>d.prepare("UPDATE users SET created_at=datetime('now','-3 days') WHERE id=?").run(s.id));return s};
+  const a=await shop('nudge_a'),b=await shop('nudge_b');
+  db(d=>{d.prepare("UPDATE users SET city='نجران',lat=17.5,lng=44.2,bio='خبرة 10 سنوات' WHERE id=?").run(b.id);d.prepare("INSERT INTO settings(key,value) VALUES(?,'1')").run('avatar:'+b.id)});
+  await adm('/admin/ai/run','POST',{manager:'support'});
+  const got=s=>nots(s.id).map(x=>x.text).filter(x=>x.startsWith('أكمل ملفك'));
+  assert.deepEqual((await a('/me')).j.done.left,['logo','bio','loc','city']);
+  assert.deepEqual(got(a),['أكمل ملفك لتظهر أمام طالبي المساعدة: شعار المحل، نبذة عن الفني أو المحل، موقع المحل، المدينة']);
+  assert.equal((await b('/me')).j.done.pct,100);assert.deepEqual(got(b),[]);
+});
 test('مركز المهام: تعديل العتبات والتوقيت بحدود',async()=>{
   const j=(await adm('/admin/ai/jobs')).j;assert.ok(j.length>=15);const s=j.find(x=>x.job==='ops.stuck_orders');assert.equal(s.params.pending_days,3);
   assert.equal((await adm('/admin/ai/jobs/update','POST',{job:'ops.stuck_orders',interval_min:1})).s,400);

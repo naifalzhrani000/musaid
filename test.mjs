@@ -105,6 +105,19 @@ const det=(await c('/providers/'+near)).j;assert.ok(det.km<3);assert.equal(det.l
 assert.ok((await c('/me')).j.user.lat!=null);
 assert.equal((await c('/me/location','POST',{clear:1})).s,200);assert.equal((await c('/assistant','POST',{message:q})).j.nearby,false);
 });
+test('اكتمال بيانات المحل: كل بيان يزيد النسبة، والسجل اختياري، والنبذة تظهر للعميل بلا رقم جوال',async()=>{
+  const h=await reg('done_shop'),c=await reg('done_client'),left=async()=>{const d=(await h('/me')).j.done;return d&&[d.pct,d.left.join()]};
+  assert.equal(await left(),null,'العميل بلا عداد');
+  assert.equal((await asHelper(h)).s,200);assert.deepEqual(await left(),[33,'logo,bio,loc,city']);
+  assert.equal((await h('/me/location','POST',{lat:17.56,lng:44.22})).s,200);assert.deepEqual(await left(),[50,'logo,bio,city']);
+  assert.equal((await h('/me/bio','POST',{bio:'   '})).s,200);assert.deepEqual(await left(),[50,'logo,bio,city'],'المسافات ليست نبذة');
+  const bio='سباك منذ 15 سنة\nللتواصل 0551234567';assert.equal((await h('/me/bio','POST',{bio})).s,200);assert.deepEqual(await left(),[67,'logo,city']);
+  const at=(await h('/upload','POST',{data:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='})).j.id;assert.equal((await h('/me/avatar','POST',{attachment_id:at})).s,200);assert.deepEqual(await left(),[83,'city']);
+  assert.equal((await h('/profile','POST',{name:'مستخدم done_shop',city:'نجران'})).s,200);
+  const m=(await h('/me')).j;assert.deepEqual(m.done,{pct:100,left:[],cr:true},'السجل التجاري لا يدخل في النسبة');
+  const seen=(await c('/providers/'+m.user.id)).j.bio;assert.ok(seen.includes('منذ 15 سنة')&&!/0551234567|1234/.test(seen),seen);
+  assert.equal((await h('/providers/'+m.user.id)).j.bio,bio,'صاحب المحل يرى نصه كاملًا');
+});
 test('الأقسام: للمساعدين فقط، ويُختار القسم عند التسجيل',async()=>{
 const adm=cl();await adm('/login','POST',{email:'admin@t.sa',password:'12345678'});
 const anon=await cl();const cats=(await anon('/skills')).j.categories;const tech=cats.find(c=>c.name==='كهرباء');

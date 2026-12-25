@@ -40,7 +40,7 @@ route('DELETE','/direct/message/(\\d+)',c=>tx(()=>{const u=need(c),id=+c.p[0];co
 // رسالة الموقع تُعرض كاملة إذا كانت رابط الخريطة الذي ترسله المنصة فقط. أي نص مضاف بعد العبارة يُعامل كرسالة عادية وتُخفى أرقامه
 const LOC_TAG='📍 موقع العميل',LOC_MSG=/^📍 موقع العميل\s+https:\/\/(?:www\.|maps\.)?google\.com\/(?:maps)?\/?\?q=-?\d{1,2}\.\d{1,6},-?\d{1,3}\.\d{1,6}\s*$/,isLoc=b=>LOC_MSG.test(String(b??''));
 const viewBody=(b,from,uid,rvl)=>{const s=String(b??'');if(isLoc(s))return s;const t=rvl?s:maskText(s);return t.startsWith('وصل مقدم الخدمة إلى الموقع.')?t.split('\n').filter(l=>!l.startsWith(from===uid?'رقم مقدم الخدمة:':'رقم العميل:')).join('\n'):t};
-export {viewBody, revealPair};
+export {viewBody, revealPair, maskText};
 // المهام المنتهية: كل مهمة مكتملة تُحفظ محادثةً مستقلة للقراءة، ومحادثة الطرفين الحالية تبدأ بعدها فارغة
 const doneTasks=(a,b)=>all("SELECT id,a_id,b_id,amount,description,source,labor_amount,platform_fee,created_at,COALESCE(completed_at,updated_at) ended_at FROM agreements WHERE ((a_id=? AND b_id=?) OR (a_id=? AND b_id=?)) AND status='completed' ORDER BY ended_at,id",a,b,b,a);
 route('GET','/chats/archive',c=>{const u=need(c);return all("SELECT g.id archive_id,CASE WHEN g.a_id=? THEN g.b_id ELSE g.a_id END peer,COALESCE(g.completed_at,g.updated_at) ended_at,u.name peer_name FROM agreements g JOIN users u ON u.id=CASE WHEN g.a_id=? THEN g.b_id ELSE g.a_id END WHERE (g.a_id=? OR g.b_id=?) AND g.status='completed' ORDER BY ended_at DESC LIMIT 200",u.id,u.id,u.id,u.id)});

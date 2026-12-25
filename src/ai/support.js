@@ -1,9 +1,10 @@
 // مدير العملاء والشكاوى: تصنيف البلاغات، تجهيز ملف النزاع، ومتابعة اكتمال ملفات المساعدين.
 // لا يحسم نزاعًا ولا يرفض مستندًا؛ يعرض الحقائق ويقترح، والقرار للإدارة.
 import crypto from 'node:crypto';
-import {helperOf,clientOf} from '../core.js';
+import {helperOf,clientOf,shopDone} from '../core.js';
 import {classify,PRIORITY_SEV,REPLY,maskDigits} from './text.js';
 
+const LEFT={logo:'شعار المحل',bio:'نبذة عن الفني أو المحل',loc:'موقع المحل',phone:'رقم الجوال',city:'المدينة',specs:'قسم الخدمة'};
 const h12=s=>crypto.createHash('sha256').update(String(s)).digest('hex').slice(0,12);
 const daysSince=ts=>ts?Math.floor((Date.now()-new Date(String(ts).replace(' ','T')+'Z').getTime())/864e5):0;
 
@@ -50,13 +51,10 @@ export const rules={
     }}},
 
   profile_nudge:{title:'تذكير المساعدين بإكمال ملفاتهم',interval:1440,params:{max_per_run:25,min_age_days:2},run(c){
-    const rows=c.all(`SELECT u.id,u.bio,u.email_verified,
-      EXISTS(SELECT 1 FROM user_sections s WHERE s.user_id=u.id) has_sec,
-      EXISTS(SELECT 1 FROM helper_extra e WHERE e.user_id=u.id AND e.kind='iban') has_iban
-      FROM users u WHERE u.account_type='helper' AND u.active=1 AND u.created_at<datetime('now',?) ORDER BY u.id LIMIT 500`,'-'+c.params.min_age_days+' days');
+    const rows=c.all(`SELECT u.id,u.email_verified FROM users u WHERE u.account_type='helper' AND u.active=1 AND u.created_at<datetime('now',?) ORDER BY u.id LIMIT 500`,'-'+c.params.min_age_days+' days');
     let n=0;
     for(const u of rows){
-      const miss=[];if(!u.email_verified)miss.push('تفعيل البريد');if(!u.has_sec)miss.push('اختيار قسم الخدمة');if(!String(u.bio||'').trim())miss.push('نبذة عنك');if(!u.has_iban)miss.push('الآيبان');
+      const miss=[...(u.email_verified?[]:['تفعيل البريد']),...shopDone(u.id).left.map(k=>LEFT[k])];
       if(!miss.length)continue;if(n>=c.params.max_per_run)break;
       const r=c.act('send_notice',{user_id:u.id,text:'أكمل ملفك لتظهر أمام طالبي المساعدة: '+miss.join('، '),link:'#/profile'},{key:'profile:'+u.id,cooldownDays:7,reason:'ملف ناقص: '+miss.join('، '),refs:'user:'+u.id});
       if(r.done||r.simulated||r.proposed)n++;
