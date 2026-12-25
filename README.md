@@ -118,7 +118,8 @@ cert=<ملف الشهادة>
 pkey=<ملف المفتاح>
 min-port=50000
 max-port=50999
-user-quota=12
+# كل مكالمة تحجز عند كل طرف مكانًا لكل عنوان في TURN_URLS ولكل شبكة في جهازه، وقد يبقى الحجز 10 دقائق بعد انقطاع مفاجئ
+user-quota=40
 total-quota=600
 max-bps=40000
 no-tcp-relay
@@ -131,7 +132,12 @@ denied-peer-ip=127.0.0.0-127.255.255.255
 denied-peer-ip=169.254.0.0-169.254.255.255
 denied-peer-ip=172.16.0.0-172.31.255.255
 denied-peer-ip=192.168.0.0-192.168.255.255
+denied-peer-ip=192.0.0.0-192.0.0.255
+denied-peer-ip=198.18.0.0-198.19.255.255
+denied-peer-ip=224.0.0.0-255.255.255.255
 denied-peer-ip=::1
+denied-peer-ip=::ffff:0:0-::ffff:ffff:ffff
+denied-peer-ip=64:ff9b::-64:ff9b::ffff:ffff
 denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
 denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff
 ```
