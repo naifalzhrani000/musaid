@@ -1455,6 +1455,17 @@ assert.ok(!/رسالة فورية/.test(buf),'محتوى الرسالة لا ي�
 }finally{ac.abort()}
 });
 
+// جوال أُغلق أو انتقل صاحبه إلى تطبيق آخر تبقى قناته معلّقة على الخادم دقائق، فلا يجوز أن تمنع القناة الجديدة
+test('SSE: القناة السادسة تحل محل الأقدم ولا تُرفض',async()=>{
+const a=await reg('sse3'),b=await reg('sse4');await asHelper(b);const bid=(await b('/me')).j.user.id;
+const ck=(await fetch(B+'/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:'sse4@t.sa',password:'12345678'})})).headers.get('set-cookie').split(';')[0];
+const ac=new AbortController(),open=async()=>{const r=await fetch(B+'/api/stream',{headers:{cookie:ck},signal:ac.signal}),c={s:r.status,t:'',end:false};(async()=>{try{for await(const x of r.body)c.t+=Buffer.from(x)}catch{}c.end=true})();return c},got=c=>/event: chat/.test(c.t);
+try{const l=[];for(let i=0;i<6;i++)l.push(await open());assert.deepEqual(l.map(c=>c.s),[200,200,200,200,200,200]);
+assert.equal((await a('/direct/'+bid,'POST',{body:'رسالة فورية'})).s,200);for(let i=0;i<50&&!(l[0].end&&l.slice(1).every(got));i++)await new Promise(r=>setTimeout(r,100));
+assert.deepEqual(l.map(c=>c.end),[true,false,false,false,false,false],'أُغلقت الأقدم وحدها');assert.deepEqual(l.map(got),[false,true,true,true,true,true],'التنبيه يصل إلى الخمس الأحدث');
+}finally{ac.abort()}
+});
+
 test('الإدارة: تعديل تخصص العميل والمقدم، مع الحدود وسجل التدقيق والصلاحية',async()=>{
 const admin=cl();await admin('/login','POST',{email:'admin@t.sa',password:'12345678'});
 {const d0=new DatabaseSync(DBF);if(!d0.prepare("SELECT 1 x FROM skill_categories WHERE name='قسم ثالث للاختبار'").get())d0.prepare("INSERT INTO skill_categories(name,sort) VALUES('قسم ثالث للاختبار',99)").run();d0.close()}

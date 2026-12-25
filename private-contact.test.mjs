@@ -70,6 +70,7 @@ test('المكالمة: رنين ثم رد ثم إنهاء، ولا يدخلها
   const page = await online(s), {j: {id}} = await call(a, `/direct/${s.id}/call`, 'POST', {offer: SDP});
   assert.ok(id); await until(() => page.got.join('').includes('event: call')); assert.equal((await call(s, '/me')).j.ringing, true);
   const inc = (await call(s, '/call')).j; assert.equal(inc.call.peer.name, 'سارة'); assert.equal(inc.call.sdp, SDP); assert.ok(!JSON.stringify(inc).includes('0560'), 'لا رقم في بيانات المكالمة');
+  const mp3 = await fetch(B + '/api/call/ring.mp3', {headers: {range: 'bytes=0-1'}}); assert.deepEqual([mp3.status, mp3.headers.get('content-type'), (await mp3.arrayBuffer()).byteLength], [206, 'audio/mpeg', 2], 'الآيفون لا يشغّل الرنة من دون Range'); assert.equal((await fetch(B + '/api/call/back.mp3')).status, 200);
   const turn = inc.ice.find(i => i.credential); assert.equal(turn.credential, createHmac('sha1', TURN).update(turn.username).digest('base64')); assert.ok(!JSON.stringify(inc).includes(TURN));
   assert.equal((await call(x, '/call')).j.call, null); assert.equal((await call(x, `/call/${id}/answer`, 'POST', {answer: SDP})).s, 404);
   assert.equal((await call(a, `/call/${id}/answer`, 'POST', {answer: SDP})).s, 403, 'المتصل لا يرد على نفسه');

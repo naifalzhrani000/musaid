@@ -1,16 +1,18 @@
-// المكالمة الصوتية داخل المحادثة (WebRTC). يُحمَّل عند أول مكالمة فقط: loadCalls في app.js
+// المكالمة الصوتية داخل المحادثة (WebRTC). يُحمَّل بعد فتح الموقع بثلاث ثوانٍ لتجهز الرنة قبل أول مكالمة: loadCalls في app.js
 // shortcut: بلا إعادة تفاوض، فالانتقال من واي فاي إلى بيانات الجوال قد يقطع المكالمة. تُضاف iceRestart إذا كثر الانقطاع
 window.Calls=(()=>{
 const MIC='<path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',OFF=MIC+'<path d="M4 4l16 16"/>';
 const RETRY='جرّب مرة أخرى أو أرسل رسالة صوتية';
-let cur=null,beatT=0,ac=null,loop=0; // cur: المكالمة على هذا الجهاز. pc موجود = هذا الجهاز هو الذي يتكلم
+let cur=null,beatT=0,now='',buzz=0; // cur: المكالمة على هذا الجهاز. pc موجود = هذا الجهاز هو الذي يتكلم
 
-// النغمة مولّدة في المتصفح بلا ملف. المتصفح قد يمنع الصوت حتى تُلمس الصفحة أول مرة
-const tone=kind=>{clearInterval(loop);loop=0;if(!kind){try{navigator.vibrate?.(0)}catch{}return}
-  try{ac??=new(window.AudioContext||window.webkitAudioContext)();ac.resume().catch(()=>{});addEventListener('pointerdown',()=>ac.resume().catch(()=>{}),{once:true})}catch{}
-  const ring=kind==='ring',play=()=>{if(ring)try{navigator.vibrate?.([400,200,400])}catch{}
-    if(ac?.state!=='running')return;for(const[f,s,d]of ring?[[660,0,.35],[880,.4,.35],[660,.8,.35]]:[[425,0,1]]){const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+s,v=ring?.25:.06;o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.03);g.gain.setValueAtTime(v,t+d-.05);g.gain.linearRampToValueAtTime(0,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}};
-  setTimeout(()=>loop&&play(),200);loop=setInterval(play,3000)};
+// النغمتان ملفان من صنعنا. الآيفون يمنع الصوت قبل أول ضغطة في الصفحة، فيُهيَّأ مشغّل واحد عندها ويبقى صالحًا بعدها
+const au=new Audio();au.loop=true;const src=k=>{au.src='/api/call/'+k+'.mp3'},play=()=>au.play().catch(()=>{});
+addEventListener('click',()=>{if(now)play();else{src('ring');au.load()}},{once:true,capture:true});
+const tone=(kind='')=>{now=kind;clearInterval(buzz);au.pause();const ring=kind==='ring';
+  // ambient: تسكت الرنة إذا كان الآيفون على الصامت. وتعود auto قبل فتح الميكروفون
+  try{navigator.audioSession.type=ring?'ambient':'auto'}catch{}
+  const shake=p=>{try{navigator.vibrate?.(p)}catch{}};if(!kind)return shake(0);
+  src(kind);play();if(ring){const b=()=>shake([1000,400,1000]);b();buzz=setInterval(b,3600)}};
 
 const clock=()=>{const s=Math.floor((Date.now()-cur.at)/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 const show=txt=>{const c=cur;if(!c)return;let d=$('#callC');if(!d){d=document.createElement('section');d.id='callC';d.className='call';d.setAttribute('aria-label','مكالمة صوتية');document.body.append(d);
@@ -53,7 +55,8 @@ const answer=async()=>{const c=cur;if(!c||c.busy||c.pc)return;c.busy=1;tone();sh
 
 // حال المكالمة من الخادم: عند كل تنبيه من القناة الحية، وكل بضع ثوانٍ ما دامت البطاقة ظاهرة
 const beat=(ms=cur?.at?10000:2500)=>{clearTimeout(beatT);if(cur)beatT=setTimeout(()=>sync().finally(()=>beat()),ms)};
-const sync=async()=>{const c=cur,r=await api('/call'+(c?.pc&&c.id?`?on=${c.id}${c.at?'&up=1':''}`:'')).catch(()=>null);if(!r||c!==cur)return;const k=r.call;
+const sync=async()=>{if(now&&au.paused)play(); // قفل الشاشة أو مكالمة عادية يوقف الرنة، فتعود
+  const c=cur,r=await api('/call'+(c?.pc&&c.id?`?on=${c.id}${c.at?'&up=1':''}`:now==='ring'&&!au.paused&&!document.hidden?'?loud=1':'')).catch(()=>null);if(!r||c!==cur)return;const k=r.call;
   if(!c){if(k&&!k.out&&!k.on){cur={id:k.id,peer:k.peer.id,name:k.peer.name,avatar:k.peer.avatar,offer:k.sdp,ice:r.ice};show('مكالمة واردة');tone('ring');beat()}return}
   if(!c.id)return;
   if(!k||k.id!==c.id)return stop(c.out&&!c.set?'لم يُرد على المكالمة':c.at?'انتهت المكالمة':'',false);

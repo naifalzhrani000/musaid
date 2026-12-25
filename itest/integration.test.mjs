@@ -146,7 +146,7 @@ describe('C: تكامل الإشعارات (Web Push)',()=>{
   const kp=crypto.generateKeyPairSync('ec',{namedCurve:'P-256'});const j=kp.publicKey.export({format:'jwk'});
   const VP=Buffer.concat([Buffer.from([4]),Buffer.from(j.x,'base64url'),Buffer.from(j.y,'base64url')]).toString('base64url');
   const VK=kp.privateKey.export({format:'jwk'}).d;
-  before(()=>S.start({VAPID_PUBLIC_KEY:VP,VAPID_PRIVATE_KEY:VK,VAPID_SUBJECT:'mailto:ops@real-domain.sa'}));after(()=>S.stop());
+  before(()=>S.start({VAPID_PUBLIC_KEY:VP,VAPID_PRIVATE_KEY:VK,VAPID_SUBJECT:'mailto:ops@real-domain.sa',TURN_URLS:'stun:turn.test:3478',CALL_RING_MS:'1800'}));after(()=>S.stop());
   const sub=async(u,n)=>u.c('/push/subscribe','POST',{endpoint:'https://push.test/'+n,keys:{p256dh:ecdh.getPublicKey().toString('base64url'),auth:crypto.randomBytes(16).toString('base64url')}});
   const trigger=async(o,h)=>{await o.c(`/direct/${h.id}/agreements`,'POST',{amount:77,description:'محفز'})};
 
@@ -165,6 +165,15 @@ describe('C: تكامل الإشعارات (Web Push)',()=>{
     const o=await S.client('pc3'),h=await S.helper('ph3');await sub(h,'hang1');S.mode('hang');
     const t0=Date.now();const r=await o.c(`/direct/${h.id}/agreements`,'POST',{amount:90,description:'وصف كافي'},{timeout:5000});S.mode('ok');
     assert.equal(r.s,200);assert.ok(Date.now()-t0<1500,`${Date.now()-t0}ms`);
+  });
+  test('C5 الجوال المقفل يرن حتى الرد: الإشعار يتكرر ولا يمنعه حد الإشعارات، ويقف بعد الرد ولمن يسمع الرنة في التطبيق',async()=>{
+    const o=await S.client('pc5'),h=await S.helper('ph5');await sub(h,'ring1');const sent=()=>S.log().filter(m=>m.url.endsWith('/ring1')).length,ring=async()=>{const r=await o.c(`/direct/${h.id}/call`,'POST',{offer:SDP});assert.equal(r.s,200);assert.ok(r.j.id);return r.j.id},SDP='v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n';
+    for(let i=0;i<12;i++)await o.c('/direct/'+h.id,'POST',{body:'رسالة '+i});
+    const t=(await h.c(`/direct/${o.id}/start-task`,'POST')).j.id;assert.equal((await h.c(`/agreements/${t}/arrived`,'POST')).s,200);
+    await sleep(300);const full=sent();assert.equal(full,10,'استُهلك حد الإشعارات قبل المكالمة');
+    await ring();await sleep(2300);assert.equal(sent()-full,9,'تسع رنات ثم انتهت المدة');
+    await ring();await h.c('/call?loud=1');await sleep(2300);assert.equal(sent()-full,10,'الرنة مسموعة في التطبيق فلا يتكرر الإشعار');
+    const id=await ring();assert.equal((await h.c(`/call/${id}/answer`,'POST',{answer:SDP})).s,200);await sleep(700);assert.equal(sent()-full,11,'بعد الرد لا رنين');await o.c(`/call/${id}/end`,'POST');
   });
   test('C4 انقطاع شبكة مع Push: لا انهيار للخادم',async()=>{
     const o=await S.client('pc4'),h=await S.helper('ph4');await sub(h,'net1');S.mode('neterr');

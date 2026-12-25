@@ -31,12 +31,16 @@ route('POST','/direct/(\\d+)/call',c=>{if(!callsOn)throw err(404,'المكالم
   if(calls.has(u.id))throw err(409,'أنت في مكالمة الآن');if(calls.has(peer))throw err(409,'الطرف الآخر في مكالمة أخرى، حاول بعد قليل');
   hitOr429('call|'+u.id,20);
   const k={id:crypto.randomInt(1,2**47),a:u.id,b:peer,name:u.name,type:u.account_type,offer,seen:Date.now()};
+  const push=ttl=>pushTo(peer,`مكالمة واردة من ${u.name}`,'#/direct/'+u.id,{ttl,tag:'call'});
   // لا صفحة مفتوحة عنده ولا إشعارات جوال: لا يُترك المتصل ينتظر رنينًا لا يسمعه أحد
-  if(!(ssePush(peer,'call',k.id)+pushTo(peer,`مكالمة واردة من ${u.name}`,'#/direct/'+u.id,{ttl:Math.ceil(RING_MS/1000),tag:'call'}))){close(k);return{offline:1}}
-  calls.set(u.id,k);calls.set(peer,k);later(k,RING_MS,()=>true);return{id:k.id}});
-// on: الجهاز الذي عليه المكالمة يثبت أنه موجود. up: وصل الصوت، ومنها تُحسب المدة
+  if(!(ssePush(peer,'call',k.id)+push(Math.ceil(RING_MS/1000)))){close(k);return{offline:1}}
+  // الجوال المقفل يصدر للإشعار صوتًا واحدًا قصيرًا، فيُعاد كل 5 ثوانٍ حتى الرد. ومن يسمع الرنة في التطبيق المفتوح (loud) لا يُعاد له
+  let n=1;calls.set(u.id,k);calls.set(peer,k);later(k,RING_MS/9,()=>n++>=9||(Date.now()-k.loud<4000||push(5),false));return{id:k.id}});
+// ring يسمعها المطلوب، وback يسمعها المتصل. من هنا لا من الملفات الثابتة لأن الآيفون يطلب الصوت أجزاءً (Range)
+route('GET','/call/(ring|back)\\.mp3',c=>({file:new URL(`../../public/${c.p[0]}.mp3`,import.meta.url),mime:'audio/mpeg',cache:'public, max-age=86400'}));
+// on: الجهاز الذي عليه المكالمة يثبت أنه موجود. up: وصل الصوت، ومنها تُحسب المدة. loud: الرنة مسموعة الآن في صفحة أمام المطلوب
 route('GET','/call',c=>{const u=need(c),k=calls.get(u.id);if(!k)return{ice:callsOn&&c.q.ice?ice(u.id):[],call:null};
-  if(+c.q.on===k.id){k.seen=Date.now();if(c.q.up&&k.answer)k.up??=Date.now()}
+  if(+c.q.on===k.id){k.seen=Date.now();if(c.q.up&&k.answer)k.up??=Date.now()}else if(c.q.loud&&k.b===u.id)k.loud=Date.now();
   const out=k.a===u.id,p=get("SELECT id,name,(SELECT value FROM settings WHERE key='avatar:'||users.id) avatar FROM users WHERE id=?",out?k.b:k.a);
   return{ice:k.up?[]:ice(u.id),call:{id:k.id,out,on:!!k.answer,peer:p,sdp:k.up?null:(out?k.answer:k.offer)||null}}});
 route('POST','/call/(\\d+)/answer',c=>{const k=calls.get(need(c).id);if(!k||k.id!==+c.p[0])throw err(404,'انتهت المكالمة');if(k.b!==c.u.id)throw err(403,'غير مسموح');if(k.answer)throw err(409,'رددت على المكالمة من جهاز آخر');

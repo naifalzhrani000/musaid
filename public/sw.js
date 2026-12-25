@@ -1,5 +1,5 @@
 // ---- تطبيق ويب قابل للتثبيت: تخزين الواجهة الثابتة فقط (لا يُخزَّن أي شيء من /api) ----
-const CACHE = 'musleh-shell-v99';
+const CACHE = 'musleh-shell-v100';
 const SHELL = ['/', '/app.css', '/app.js', '/lang-boot.js', '/qr.js', '/splash.js','/logo.png', '/brand-word.png', '/icon-192.png'];
 const OFFLINE_HTML = '<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>مُصلح</title><body style="font-family:Tahoma,sans-serif;background:#fbfaff;color:#5331b6;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center;padding:24px"><div><h1 style="margin:0 0 8px">لا يوجد اتصال بالإنترنت</h1><p style="color:#625a76">تأكد من اتصالك ثم أعد المحاولة.</p><button onclick="location.reload()" style="font:inherit;background:#5331b6;color:#fff;border:0;border-radius:12px;padding:12px 24px;min-height:44px">إعادة المحاولة</button></div></body></html>';
 
@@ -30,18 +30,22 @@ self.addEventListener('push', (e) => {
   // الشارة اختيارية: أي خطأ فيها (حتى المتزامن) يجب ألا يمنع ظهور الإشعار، وإلا قد يلغي iOS الاشتراك
   let badge = null;
   try { badge = (self.navigator && self.navigator.setAppBadge) ? (n > 0 ? self.navigator.setAppBadge(n) : self.navigator.clearAppBadge()) : null; } catch {}
-  e.waitUntil(Promise.resolve(badge).catch(() => {}).then(() => self.registration.showNotification(String(d.title || 'مُصلح'), {
+  // الآيفون يكدّس الإشعارات ولو حملت الوسم نفسه، فيُغلق إشعار الرنين السابق هنا. اختياري مثل الشارة، ولا يؤخر الإشعار أكثر من نصف ثانية
+  // shown: لا إغلاق بعد ظهور الجديد، لأن وسمه وسم القديم فيُغلق هو نفسه على جوال بطيء
+  let prev = null, shown = false;
+  try { prev = d.tag === 'call' ? Promise.race([self.registration.getNotifications({ tag: 'call' }).then((l) => shown || l.forEach((x) => x.close())), new Promise((r) => setTimeout(r, 500))]) : null; } catch {}
+  e.waitUntil(Promise.allSettled([badge, prev]).then(() => (shown = true, self.registration.showNotification(String(d.title || 'مُصلح'), {
     body: String(d.body || ''),
     icon: '/icon-192.png',
     badge: '/icon-192.png',
     lang: 'ar',
     dir: 'rtl',
-    vibrate: d.ring ? [400, 200, 400, 200, 400, 200, 400] : [200, 100, 200],
+    vibrate: d.ring ? [1000, 400, 1000, 400, 1000] : [200, 100, 200],
     requireInteraction: !!d.ring,
     tag: d.tag || 'musaed-' + (d.count || 0),
     renotify: true,
     data: { url: String(d.url || '/') },
-  })));
+  }))));
 });
 
 self.addEventListener('notificationclick', (e) => {
