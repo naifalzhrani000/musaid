@@ -1,6 +1,6 @@
 // مدير التسويق والنمو: تحليل الطلب والفجوات واقتراحات الحملات. اقتراحات فقط، لا ينفّذ شيئًا.
 import {ASSIST_CITIES} from '../../data.js';
-import {cityCoverage,cityOpen,SET} from '../core.js';
+import {cityCoverage, SET} from '../core.js';
 
 const week=()=>{const d=new Date(),j=Math.floor((d-new Date(d.getFullYear(),0,0))/864e5);return d.getFullYear()+'-W'+Math.ceil(j/7)};
 

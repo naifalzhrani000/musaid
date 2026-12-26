@@ -6,14 +6,9 @@ import {viewBody} from './messages.js';
 import {findNumbers} from '../ai/text.js';
 import {callsOn, inCall} from './calls.js';
 import {saveAdSource} from './visits.js';
-import {DatabaseSync} from 'node:sqlite';
-import os from 'node:os';
-import path from 'node:path';
-import http from 'node:http';
 import crypto from 'node:crypto';
-import fs from 'node:fs';
 import {pushEndpointOk} from '../push-crypto.js';
-import {rateOk, rateFull, knownDevice, devCookie, openDues, notifySignup, hashAsync, checkAsync, pushTest, pushCfg, pushKeyProblem, macOf, route, PORT, db, all, normAr, seedSkills, seedSections, err, tx, related, hash, check, notify, chatUnreadOf, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, PV, TERMS_VERSION, VERIFY_REQUIRED, cleanSections, hesc, issueVerify, own, pledgeBody, resolveSkills, saveSections, saveSpecialties, sendMail, sha, hitOr429, hx, otpCode, otpLocked, otpFail} from '../core.js';
+import {rateOk, rateFull, knownDevice, devCookie, openDues, notifySignup, hashAsync, checkAsync, pushTest, pushCfg, pushKeyProblem, macOf, route, all, err, tx, related, hash, notify, chatUnreadOf, audit, startSession, need, str, get, run, SET, PV, TERMS_VERSION, VERIFY_REQUIRED, cleanSections, issueVerify, own, pledgeBody, resolveSkills, saveSections, saveSpecialties, sendMail, sha, hitOr429, hx, otpCode, otpLocked, otpFail} from '../core.js';
 
 const normPhoneInput=v=>String(v||'').replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-0x660)).replace(/[۰-۹]/g,d=>String(d.charCodeAt(0)-0x6f0)).replace(/[\s-]/g,'');
 const checkPhone=v=>{const p=normPhoneInput(v);if(!/^\d+$/.test(p))throw err(400,'رقم الجوال يجب أن يحتوي على أرقام فقط');if(p.length!==10)throw err(400,'رقم الجوال يجب أن يكون 10 أرقام بالضبط');if(!p.startsWith('05'))throw err(400,'رقم الجوال يجب أن يبدأ بـ 05');return p};
@@ -121,7 +116,6 @@ if(kind==='logo'){saveExtra(u.id,kind,null,att);return{ok:1}}
 const SHOW_LIMIT={photo:3};
 const showKey=uid=>'showcase:'+uid;
 const showList=uid=>{const r=get('SELECT value FROM settings WHERE key=?',showKey(uid));try{return JSON.parse(r?.value||'[]')}catch{return[]}};
-const showKind=()=>'photo';
 const showSave=(uid,list)=>run("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",showKey(uid),JSON.stringify(list));
 route('POST','/me/showcase',c=>{const u=need(c);const h=get('SELECT account_type FROM users WHERE id=?',u.id);if(h?.account_type!=='helper')throw err(403,'العرض المميز للمساعدين فقط');const at=own(u,c.b.attachment_id);if(!at)throw err(400,'أرفق صورة');if(!/^image\//.test(get('SELECT mime FROM attachments WHERE id=?',at)?.mime||''))throw err(400,'الملف يجب أن يكون صورة');const list=showList(u.id);if(list.includes(at))return{ok:1};if(list.length>=SHOW_LIMIT.photo)throw err(400,'الحد الأقصى 3 صور في العرض المميز');showSave(u.id,[...list,at]);return{ok:1}});
 route('GET','/me/showcase',c=>{const u=need(c);return showList(u.id).map(id=>({attachment_id:id,mime:get('SELECT mime FROM attachments WHERE id=?',id)?.mime||''}))});

@@ -1,11 +1,9 @@
 import {sendWebPush,vapidProblem,cleanKey,pushFailure} from './push-crypto.js';
-import {SKILL_SEED, ASSIST_CITIES, CANCEL_REASONS, CATALOG, EXTRA_KEYWORDS, NEW_CATALOG} from '../data.js';
+import {SKILL_SEED, CATALOG, EXTRA_KEYWORDS, NEW_CATALOG} from '../data.js';
 import {SA_CITIES} from './saudi-cities.js';
 import {DatabaseSync} from 'node:sqlite';
 import * as SQLITE from 'node:sqlite';
-import os from 'node:os';
 import path from 'node:path';
-import http from 'node:http';
 import net from 'node:net';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -175,7 +173,6 @@ const fileAt=id=>path.join(FILES_DIR,String(+id));
 // كتابة آمنة: ملف مؤقت ثم fsync ثم إعادة تسمية، فلا يبقى ملف نصف مكتوب باسم نهائي
 const writeFileSafe=(id,buf)=>{const f=fileAt(id),t=f+'.tmp';const fd=fs.openSync(t,'w',0o600);try{fs.writeSync(fd,buf);fs.fsyncSync(fd)}finally{fs.closeSync(fd)}fs.renameSync(t,f)};
 const saveFile=(uid,mime,buf)=>{const id=Number(run('INSERT INTO attachments(user_id,mime,data,size,on_disk) VALUES(?,?,?,?,1)',uid,mime,Buffer.alloc(0),buf.length).lastInsertRowid);try{writeFileSafe(id,buf)}catch(e){run('DELETE FROM attachments WHERE id=?',id);throw e}return id};
-const readFile=a=>a.on_disk?fs.readFileSync(fileAt(a.id)):a.data;
 // نقل المرفقات القديمة من القاعدة إلى القرص، صفًّا صفًّا. لا يُفرَّغ محتوى الصف إلا بعد أن يُكتب الملف ويُقرأ ويطابق.
 const migrateFiles=()=>{let n=0;for(const a of all("SELECT id,data FROM attachments WHERE on_disk=0 AND LENGTH(data)>0")){try{writeFileSafe(a.id,a.data);if(!fs.readFileSync(fileAt(a.id)).equals(a.data))throw new Error('عدم تطابق');run('UPDATE attachments SET on_disk=1,size=?,data=? WHERE id=? AND on_disk=0',a.data.length,Buffer.alloc(0),a.id);n++}catch(e){console.error('files: تعذر نقل المرفق',a.id,e.message)}}if(n)console.log('files: نُقل',n,'مرفقًا من القاعدة إلى',FILES_DIR);return n};
 migrateFiles();
@@ -184,7 +181,6 @@ migrateFiles();
 const SSE=new Map();let sseN=0;const SSE_PER_USER=5,SSE_MAX=+process.env.SSE_MAX||5000;
 const ssePush=(uid,ev,data)=>{const s=SSE.get(+uid);if(!s)return 0;for(const res of s){try{res.write(`event: ${ev}\ndata: ${String(data).replace(/[\r\n]/g,'')}\n\n`)}catch{}}return s.size};
 const sseOpen=(uid,res)=>{uid=+uid;const s=SSE.get(uid)||new Set();if(sseN>=SSE_MAX)throw err(429,'اتصالات مفتوحة كثيرة');if(s.size>=SSE_PER_USER){const[old]=s;s.delete(old);old.destroy()}/* قناة جوال أُغلق فجأة تبقى معلّقة دقائق: الجديدة تحل محل الأقدم، وإلا لا يرنّ التطبيق المفتوح */res.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-store, no-transform','X-Accel-Buffering':'no',Connection:'keep-alive'});res.write('retry: 5000\n: open\n\n');s.add(res);SSE.set(uid,s);sseN++;const hb=setInterval(()=>{try{res.write(': hb\n\n')}catch{}},25000);hb.unref();res.on('close',()=>{clearInterval(hb);s.delete(res);sseN--;if(!s.size)SSE.delete(uid)})};
-const sseCount=()=>sseN;
 const sweepFiles=()=>{let n=0;const cut=Date.now()-3600e3;for(const x of fs.readdirSync(FILES_DIR)){const m=/^(\d+)(\.tmp)?$/.exec(x);if(!m)continue;const p=path.join(FILES_DIR,x);let st;try{st=fs.statSync(p)}catch{continue}if(st.mtimeMs>cut)continue;if(m[2]||!get('SELECT 1 x FROM attachments WHERE id=?',+m[1])){try{fs.unlinkSync(p);n++}catch{}}}return n};
 const hash=p=>{const s=crypto.randomBytes(16).toString('hex');return s+':'+crypto.scryptSync(p,s,64).toString('hex')};
 const check=(p,h)=>{try{const [s,x]=String(h||'').split(':');if(!s||!x)return false;const a=crypto.scryptSync(p,s,64),b=Buffer.from(x,'hex');return b.length===a.length&&crypto.timingSafeEqual(a,b)}catch{return false}};
@@ -215,7 +211,6 @@ if(dead){pushTestAt.delete(uid);return{sent:0,stale:1,reason:'كان اشترا�
 if(st)return{sent:0,reason:'رفضت خدمة الدفع الإرسال (الحالة '+st+(why?'، السبب: '+why:'')+')'+(st===401||st===403?'. تحقق من VAPID_SUBJECT (بريد حقيقي) ومن المفاتيح في الاستضافة':'. أعد تفعيل الإشعارات من هذا الجهاز')};
 return{sent:0,reason:'تعذر الاتصال بخدمة الدفع'+(ex?': '+ex:'')}};
 const bal=u=>get('SELECT COALESCE(SUM(delta),0) b FROM points_ledger WHERE user_id=?',u).b;
-const award=(u,key,ref)=>{const p=get('SELECT points FROM reward_rules WHERE key=?',key)?.points||0;if(p>0&&run('INSERT OR IGNORE INTO points_ledger(user_id,delta,reason,ref) VALUES(?,?,?,?)',u,p,key,ref).changes)notify(u,`أُضيفت ${p} نقطة إلى محفظتك`,'#/profile')};
 const audit=(a,act,d)=>run('INSERT INTO audit_log(admin_id,action,detail) VALUES(?,?,?)',a,act,d);
 // رابط الإشعار يجب أن يكون مسارًا داخليًا (#/...) فقط، وإلا يُهمل
 const safeLink=l=>{const s=String(l??'');return s.length<=200&&/^#\/[A-Za-z0-9_\-\/.?=&%#]*$/.test(s)?s:null};
@@ -304,7 +299,6 @@ const sha=s=>crypto.createHash('sha256').update(s).digest('hex');
 // مفتاح HMAC للرموز القصيرة: من APP_SECRET. من دونه مفتاح عشوائي في الذاكرة فقط، لا يُحفظ في القاعدة كي لا يدخل النسخ الاحتياطية. أثره: الرموز الصادرة قبل إعادة التشغيل تبطل، وصلاحيتها 10 دقائق أصلًا
 let _macKey=null;const macKey=()=>{if(_macKey)return _macKey;if(process.env.APP_SECRET){_macKey=process.env.APP_SECRET;return _macKey}console.warn('تحذير: APP_SECRET غير مضبوط، والرموز القصيرة تستخدم مفتاحًا مؤقتًا في الذاكرة. اضبطه في إعدادات الخادم');_macKey=crypto.randomBytes(32).toString('hex');return _macKey};
 const macOf=s=>crypto.createHmac('sha256',macKey()).update(s).digest('hex');
-const hesc=s=>String(s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const mailTry=async(key,to,subject,html,replyTo)=>{ // يرجع {ok,transient}: transient=عطل مؤقت يستحق إعادة المحاولة
 try{const r=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},signal:AbortSignal.timeout(+process.env.EXT_TIMEOUT_MS||8000),body:JSON.stringify({from:process.env.MAIL_FROM||'مُصلح <onboarding@resend.dev>',to:[to],reply_to:replyTo,subject,html,text:html.replace(/<a href="([^"]+)"[^>]*>([^<]*)<\/a>/g,'$2: $1').replace(/<\/p>/g,'\n').replace(/<[^>]+>/g,'').trim()})});if(!r.ok){console.error('mail: Resend رفض الطلب، الحالة',r.status);return{ok:false,transient:r.status===429||r.status>=500}}return{ok:true}}catch(e){console.error('mail: خطأ في الاتصال',e.message);return{ok:false,transient:true}}};
 // إعادة محاولة في الذاكرة (لا جدول): بعد 5ث ثم 30ث للأعطال المؤقتة فقط، بحد أقصى 200 رسالة معلّقة. تُفقد عند إعادة التشغيل.
@@ -452,7 +446,7 @@ if(cityGate())for(const r of all("SELECT id FROM users WHERE account_type='helpe
 
 // مسافة مباشرة بالكيلومتر بين نقطتين (Haversine)، تُقرَّب لأقرب 0.1
 const distKm=(a,b,c2,d)=>{if([a,b,c2,d].some(v=>v==null||!Number.isFinite(+v)))return null;const r=x=>x*Math.PI/180,dl=r(c2-a),dn=r(d-b),h=Math.sin(dl/2)**2+Math.cos(r(a))*Math.cos(r(c2))*Math.sin(dn/2)**2;return Math.round(12742*Math.asin(Math.sqrt(h))*10)/10};
-export {pushTo, autoOpenCity, closeCityIfEmpty, cityRecheck, closedCities, notifySignup, ssePush, sseOpen, sseCount, fileAt, FILES_DIR, saveFile, readFile, migrateFiles, sweepFiles, distKm,pushCfg,pushKeyProblem,pushTest,verified,cityCoverage,cityOpen,CITY_OPEN_PCT,cityGate,cityKey,cityMatch,openCityOf,openedCities,cityStatus,macOf,DB_PATH, notifyEmail, RESTORE_PENDING, route, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, chatUnreadOf, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, PV, TERMS_VERSION, VERIFY_REQUIRED, cleanSections, hesc, issueVerify, own, pledgeBody, resolveSkills, saveSections, saveSpecialties, sendMail, realMail, sha, ACT, applyPenalty, blocked, cleanSearch, hx, likeEsc, matchSections, msgMailAt, notifyMessageMail, stripAl, toksOf, hitOr429, rateOk, rateFull, netKey, mailGate, knownDevice, devCookie, restrictedWhy, related, mayView, reach, openDeal, openDues, otpCode, otpLocked, otpFail, can, helperOf, clientOf, ensureCommission, addCommission, commissionPctFor, COMMISSION_PCT, syncCashHold, safeLink, vacuumTo, backupTo, hashAsync, checkAsync};
+export {pushTo, autoOpenCity, closeCityIfEmpty, cityRecheck, closedCities, notifySignup, ssePush, sseOpen, fileAt, FILES_DIR, saveFile, migrateFiles, sweepFiles, distKm, pushCfg, pushKeyProblem, pushTest, verified, cityCoverage, cityOpen, CITY_OPEN_PCT, cityGate, cityKey, cityMatch, openCityOf, openedCities, cityStatus, macOf, DB_PATH, notifyEmail, RESTORE_PENDING, route, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, chatUnreadOf, bal, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, PV, TERMS_VERSION, VERIFY_REQUIRED, cleanSections, issueVerify, own, pledgeBody, resolveSkills, saveSections, saveSpecialties, sendMail, realMail, sha, ACT, applyPenalty, blocked, cleanSearch, hx, likeEsc, matchSections, msgMailAt, notifyMessageMail, stripAl, toksOf, hitOr429, rateOk, rateFull, netKey, mailGate, knownDevice, devCookie, restrictedWhy, related, mayView, reach, openDeal, openDues, otpCode, otpLocked, otpFail, can, helperOf, clientOf, ensureCommission, addCommission, commissionPctFor, COMMISSION_PCT, syncCashHold, safeLink, vacuumTo, backupTo, hashAsync, checkAsync};
 
 // تنظيف محاولات الدخول القديمة عند التشغيل (الجدول كان ينمو بلا حد)
 try{run('DELETE FROM login_attempts WHERE t<?',Date.now()-864e5)}catch{}

@@ -1,6 +1,6 @@
 // مسارات مركز الذكاء: للمدير فقط (adm). الذكاء الاصطناعي نفسه لا يملك أي مسار هنا.
 import {route,adm,tx,all,get,err,str} from '../core.js';
-import {TOOLS,META,decide,undo,verifyChain,MODE_AR} from '../ai/kernel.js';
+import {TOOLS, META, decide, undo, verifyChain} from '../ai/kernel.js';
 import {overview,setMode,setKill,setCap,jobs,setJob,runJob,runManager,buildReport,chat,RULES} from '../ai/center.js';
 
 const parse=s=>{try{return s?JSON.parse(s):null}catch{return null}};

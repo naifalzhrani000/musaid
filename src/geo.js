@@ -86,4 +86,3 @@ export const lookupGeo=ip=>{
     const cc=r?.country?.iso_code||null;let cn=null;try{cn=cc&&regionAr?regionAr.of(cc):null}catch{}return {country:cc,country_name:cn||nameOf(r?.country),city:cityAr(nameOf(r?.city))};
   }catch{return null}
 };
-export const geoReady=()=>!!open();

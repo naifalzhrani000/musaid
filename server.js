@@ -1,7 +1,4 @@
-import {SKILL_SEED, ASSIST_CITIES, CANCEL_REASONS} from './data.js';
 import {record as recordMetric} from './src/metrics.js';
-import {DatabaseSync} from 'node:sqlite';
-import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
@@ -15,7 +12,7 @@ const MEM=new Map();const fileMem=rel=>{let b=MEM.get(rel);if(!b){b=fs.readFileS
 const IDX={base:null};const indexEntry=()=>{const b=(process.env.APP_URL||'').replace(/\/$/,'');if(IDX.base!==b){const html=Buffer.from(INDEX_HTML(),'utf8');Object.assign(IDX,{base:b,html,gz:zlib.gzipSync(html,{level:9}),etag:'"'+crypto.createHash('sha1').update(html).digest('hex').slice(0,16)+'"'})}return IDX};
 const STATIC={};for(const f of ['app.css','app.js','admin.js','admin.css','regions.js','calls.js','splash.js','qr.js','lang-boot.js','i18n-en.js']){const body=fs.readFileSync(new URL('./public/'+f,import.meta.url));STATIC['/'+f]={type:f.endsWith('.css')?'text/css; charset=utf-8':'application/javascript; charset=utf-8',body,gz:zlib.gzipSync(body,{level:9}),etag:'"'+crypto.createHash('sha1').update(body).digest('hex').slice(0,16)+'"'}};
 /* app.js يحمّل admin.js وadmin.css وregions.js وcalls.js ديناميكيًا: نُلحق بصمة كل ملف برابطه عند التشغيل */{const A=STATIC['/app.js'],body=Buffer.from(['/admin.js','/admin.css','/regions.js','/calls.js'].reduce((t,f)=>t.replace('="'+f+'"','="'+f+'?v='+STATIC[f].etag.replace(/"/g,'')+'"'),A.body.toString('utf8')),'utf8');Object.assign(A,{body,gz:zlib.gzipSync(body,{level:9}),etag:'"'+crypto.createHash('sha1').update(body).digest('hex').slice(0,16)+'"'})}
-import {PORT, db, err, userOf, netKey, R, get, pushCfg, pushKeyProblem, vacuumTo, backupTo, FILES_DIR, sweepFiles, ssePush, cityStatus, openedCities} from './src/core.js';
+import {PORT, db, err, userOf, netKey, R, get, pushCfg, pushKeyProblem, backupTo, FILES_DIR, sweepFiles, ssePush, cityStatus, openedCities} from './src/core.js';
 import {pipeline} from 'node:stream';
 // اسم الكوكي مثبّت في بداية الاسم: لا يطابق مثل xsid أو mysid
 const sidOf=req=>/(?:^|;\s*)sid=(\w+)/.exec(req.headers.cookie||'')?.[1];

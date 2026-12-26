@@ -1,5 +1,5 @@
 // المدير العام (Orchestrator): جدولة المهام، تشغيل المدراء، التقارير، وواجهة الأوامر بالعربية.
-import {db,all,get,run,err,audit,tx,notify} from '../core.js';
+import {all, get, run, err, audit, notify} from '../core.js';
 import {META,MODES,MODE_AR,cfg,setCfg,isOn,envKilled,modeOf,dailyCap,pausedUntil,aiAudit,makeCtx,verifyChain} from './kernel.js';
 import * as guard from './guard.js';
 import * as support from './support.js';

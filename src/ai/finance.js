@@ -1,6 +1,6 @@
 // المدير المالي: قراءة ومطابقة فقط. لا يستدعي أي أداة، ولا يكتب في جداول المال أبدًا.
 // الأرقام تُحسب بقاعدة ثابتة (العمولة = السعر × نسبة المنصة)، وتأكيد المساعد لاستلام الكاش هو مصدر الحقيقة للدفع.
-import {COMMISSION_PCT,SET} from '../core.js';
+import {COMMISSION_PCT} from '../core.js';
 
 const week=()=>{const d=new Date(),j=Math.floor((d-new Date(d.getFullYear(),0,0))/864e5);return d.getFullYear()+'-W'+Math.ceil(j/7)};
 export const expectedCommission=amount=>Math.round(Number(amount)*COMMISSION_PCT)/100;

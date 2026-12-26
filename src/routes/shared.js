@@ -1,13 +1,8 @@
 import {cityGate, openCityOf, openedCities} from '../core.js';
 import {maskText} from '../ai/text.js';
-import {randomUUID} from 'node:crypto';
-import os from 'node:os';
-import path from 'node:path';
-import http from 'node:http';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
-import {SKILL_SEED, ASSIST_CITIES, CANCEL_REASONS} from '../../data.js';
-import {fileAt, saveFile, readFile, distKm, route, notifyEmail, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, PV, TERMS_VERSION, VERIFY_REQUIRED, cleanSections, hesc, issueVerify, own, pledgeBody, resolveSkills, saveSections, saveSpecialties, sendMail, sha, ACT, applyPenalty, blocked, cleanSearch, hx, likeEsc, matchSections, msgMailAt, notifyMessageMail, stripAl, toksOf, hitOr429, rateOk, mayView, cityCoverage, cityOpen} from '../core.js';
+import {ASSIST_CITIES} from '../../data.js';
+import {fileAt, saveFile, distKm, route, all, normAr, err, notify, need, str, get, run, cleanSearch, likeEsc, matchSections, hitOr429, rateOk, mayView, cityOpen} from '../core.js';
 
 // حدود الرفع لكل مستخدم: 60 ملفًا في الساعة، وحجم إجمالي يومي (UPLOAD_DAILY_MB، الافتراضي 100) كي لا يملأ مستخدم واحد القرص
 const UPLOAD_DAILY=Math.max(1,+process.env.UPLOAD_DAILY_MB||100)*1048576;

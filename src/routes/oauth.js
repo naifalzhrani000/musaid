@@ -1,6 +1,6 @@
 // تسجيل الدخول عبر Google. يُفعَّل فقط عند ضبط GOOGLE_CLIENT_ID على الخادم، ولا يحتوي الكود على أي سر.
 import crypto from 'node:crypto';
-import {route, get, run, err, str, hitOr429, hashAsync, startSession, TERMS_VERSION, notifySignup, autoOpenCity} from '../core.js';
+import {route, get, run, err, hitOr429, hashAsync, startSession, TERMS_VERSION, notifySignup, autoOpenCity} from '../core.js';
 import {saveAdSource} from './visits.js';
 import {completeGuest, mergeGuest} from './account.js';
 import {maskText} from '../ai/text.js';

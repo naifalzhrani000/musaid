@@ -1,18 +1,10 @@
-import os from 'node:os';
-import path from 'node:path';
-import http from 'node:http';
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import {SKILL_SEED, ASSIST_CITIES, CANCEL_REASONS} from '../../data.js';
 import {platformInvoices} from '../invoices.js';
 import {maskText} from '../ai/text.js';
 import {voiceOn, startVoice, sendVoice, myVoice, dropVoice} from './voice.js';
 const TASK_FEE_PCT=10; // عمولة المنصة من شغل اليد
-import {sseOpen, route, verified, notifyEmail, PORT, db, all, normAr, seedSkills, seedSections, err, tx, hash, check, notify, chatUnreadOf, bal, award, audit, startSession, userOf, need, adm, str, num, R, ADMIN, get, run, SET, restricted, PV, TERMS_VERSION, VERIFY_REQUIRED, cleanSections, hesc, issueVerify, own, pledgeBody, resolveSkills, saveSections, saveSpecialties, sendMail, sha, ACT, applyPenalty, blocked, cleanSearch, hx, likeEsc, matchSections, msgMailAt, notifyMessageMail, stripAl, toksOf, hitOr429, rateOk, rateFull, mailGate, related, mayView, reach, openDeal, helperOf, clientOf, ensureCommission, addCommission, syncCashHold, commissionPctFor, COMMISSION_PCT} from '../core.js';
+import {sseOpen, route, verified, notifyEmail, all, err, tx, notify, chatUnreadOf, bal, need, str, get, run, SET, restricted, own, applyPenalty, blocked, notifyMessageMail, hitOr429, rateOk, rateFull, mailGate, mayView, reach, openDeal, helperOf, clientOf, ensureCommission, addCommission, syncCashHold, commissionPctFor, COMMISSION_PCT} from '../core.js';
 
 const linkMeta=hid=>{const lg=get("SELECT attachment_id FROM helper_extra WHERE user_id=? AND kind='logo'",hid);const org=get("SELECT number FROM helper_extra WHERE user_id=? AND kind='org'",hid);const r=get('SELECT ROUND(AVG(stars),1) avg,COUNT(*) n FROM ratings WHERE ratee_id=? AND hidden=0',hid);return{logo:get('SELECT value FROM settings WHERE key=?','avatar:'+hid)?.value||lg?.attachment_id||null,org:org?.number||'',avg:r.avg,count:r.n}};
-const settleDues=a=>{const hid=helperOf(a);const pct=commissionPctFor(hid);const comm=Math.round(a.amount*pct)/100;let left=Math.round((a.amount-comm)*100)/100;let taken=0;for(const d of all("SELECT id,amount FROM agreement_commissions WHERE helper_id=? AND status='due' ORDER BY id",hid)){if(d.amount>left)break;run("UPDATE agreement_commissions SET status='settled',paid_at=datetime('now') WHERE id=?",d.id);left=Math.round((left-d.amount)*100)/100;taken=Math.round((taken+d.amount)*100)/100}if(taken>0){for(const inv of all("SELECT id,commission_ids FROM platform_invoices WHERE helper_id=? AND status='unpaid'",hid)){const ids=JSON.parse(inv.commission_ids||'[]').map(Number);if(ids.length&&ids.every(x=>get('SELECT status FROM agreement_commissions WHERE id=?',x)?.status==='settled'))run("UPDATE platform_invoices SET status='paid',paid_at=datetime('now'),paid_note=? WHERE id=?",'سُدِّدت من صافي دفعة لاحقة لنفس المساعد',inv.id)}}
-run('UPDATE agreements SET helper_net=? WHERE id=?',Math.round((a.amount-comm-taken)*100)/100,a.id);if(taken>0)notify(hid,`خُصم ${taken} ريال من صافي هذه الدفعة لسداد عمولات مستحقة سابقة`,'#/profile');syncCashHold(hid);return taken};
 // سطر المعاينة يتبع قواعد المحادثة نفسها: الأرقام مخفية، ولا نص بين طرفين بينهما حظر
 route('GET','/chats',c=>{const u=need(c);const dir=all('SELECT NULL request_id,x.peer,\'استفسار مباشر\' title,u.name peer_name,(SELECT value FROM settings WHERE key=\'avatar:\'||x.peer) avatar,m.from_id,m.body,m.created_at FROM (SELECT CASE WHEN from_id=? THEN to_id ELSE from_id END peer,MAX(id) mid FROM direct_messages WHERE from_id=? OR to_id=? GROUP BY 1) x JOIN direct_messages m ON m.id=x.mid JOIN users u ON u.id=x.peer',u.id,u.id,u.id).map(({from_id,...m})=>({...m,body:blocked(u.id,m.peer)?'':viewBody(m.body)}));return dir.sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)))});
 // الاسم والمدينة: لمقدم الخدمة، أو لمن بينك وبينه تعامل. غيرهم كأنه غير موجود، فلا تُجمع أسماء العملاء بتجربة الأرقام

@@ -138,7 +138,7 @@ const drawCoverage=async()=>{if(tab!=='coverage')return;const rows=await api('/a
 const AI_SEV={high:['عالية','pill-warn'],medium:['متوسطة','pill-warn'],low:['منخفضة','pill'],info:['معلومة','pill']};
 const AI_ST={open:'مفتوحة',pending:'بانتظار قرارك',approved:'اعتُمدت',rejected:'رُفضت',dismissed:'تُجوهلت',resolved:'أُنجزت',undone:'تُراجع عنها'};
 const AI_MODES=[['off','معطّل'],['observe','مراقبة فقط'],['approval','بعد الموافقة'],['auto','تنفيذ تلقائي']];
-const AI_MODE_AR=Object.fromEntries(AI_MODES),AI_MODE_LOG={'observe-sim':'محاكاة','auto':'تلقائي','human':'بقرار إنسان','system':'النظام','command':'أمر محادثة'};
+const AI_MODE_LOG={'observe-sim':'محاكاة','auto':'تلقائي','human':'بقرار إنسان','system':'النظام','command':'أمر محادثة'};
 const AI_MGR={guard:'الرقابة',support:'العملاء والشكاوى',ops:'العمليات',finance:'المالي',growth:'النمو',orchestrator:'المدير العام'};
 let aiSub='home';
 const aiT=s=>s?`<span dir=ltr class=mg-nw>${ksaTxt(s)}</span>`:'—';
