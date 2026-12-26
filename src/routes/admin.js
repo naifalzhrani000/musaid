@@ -166,7 +166,7 @@ route('GET','/admin/ratings',c=>{can(c,'support');return all('SELECT r.id,r.star
 route('POST','/admin/ratings/(\\d+)/hidden',c=>{const a=can(c,'support'),x=get('SELECT id FROM ratings WHERE id=?',+c.p[0]);if(!x)throw err(404,'التقييم غير موجود');const h=c.b.hidden?1:0;run('UPDATE ratings SET hidden=? WHERE id=?',h,x.id);audit(a.id,h?'rating_hidden':'rating_shown',String(x.id));return{ok:1}});
 
 // لوحة الرئيسية: أرقام وسلاسل زمنية من قاعدة البيانات الفعلية (لا بيانات تجريبية)
-const DASH_ACTIONS={settings:'تحديث إعدادات المنصة',expense:'تسجيل مصروف',lift:'رفع القيود عن مستخدم',post_hide:'إخفاء منشور',comment_delete:'حذف تعليق',region_add:'إضافة منطقة ومشرفها',region_edit:'تعديل منطقة',region_supervisor:'تغيير مشرف منطقة',region_active:'تفعيل منطقة أو إيقافها',region_payout:'صرف نسبة مشرف',region_delete:'حذف منطقة'};
+const DASH_ACTIONS={settings:'تحديث إعدادات المنصة',expense:'تسجيل مصروف',lift:'رفع القيود عن مستخدم',post_hide:'إخفاء منشور',comment_delete:'حذف تعليق',region_add:'إضافة منطقة ومشرفها',region_edit:'تعديل منطقة',region_supervisor:'تغيير مشرف منطقة',region_active:'تفعيل منطقة أو إيقافها',region_payout:'صرف نسبة مشرف',region_delete:'حذف منطقة',region_shop_add:'إضافة محل إلى حساب مشرف',region_shop_remove:'إزالة محل من حساب مشرف'};
 route('GET','/admin/monitor',c=>{
   adm(c);
   const one=(sql,...a)=>{const r=get(sql,...a);return r?Number(r.n)||0:0};

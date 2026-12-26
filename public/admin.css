@@ -347,6 +347,16 @@ html[dir=ltr] .mg-shell .tbl tr.stuck td:first-child{box-shadow:inset 3px 0 0 va
 
 /* مشرفو المناطق */
 .mg-shell .rg-top{margin-bottom:16px}
+.tbl-wrap+.mg-count{margin-top:12px}
+.rg-form .rg-pick{display:grid;max-height:min(44vh,420px);overflow:auto;overscroll-behavior:contain;border:1px solid var(--ln);border-radius:12px}
+.rg-form .rg-pick label{display:flex;align-items:center;gap:12px;min-height:56px;padding:10px 14px;border-top:1px solid var(--ln);cursor:pointer}
+.rg-form .rg-pick label:first-child{border-top:0}
+.rg-form .rg-pick label:has(:checked){background:var(--soft)}
+.rg-form .rg-pick input{flex:0 0 auto;width:22px;height:22px;min-height:0;margin:0;accent-color:var(--g)}
+.rg-form .rg-pick label>span{min-width:0;overflow-wrap:anywhere}
+.rg-form .rg-pick small{display:block}
+.rg-form .rg-pick p{padding:16px}
+.rg-form .rg-pick [hidden]{display:none}
 .mg-shell .rg-card{border-radius:14px;background:var(--surface);border-color:var(--ln);box-shadow:var(--lift)}
 .mg-shell .rg-card h3{font-size:17px}
 .mg-shell .rg-nums>div{background:var(--sf2);border-color:var(--ln)}

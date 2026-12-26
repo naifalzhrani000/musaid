@@ -124,7 +124,7 @@ test('صفحة المشرف: لا تفتح قبل تفعيل البريد، ول
   const ra = await a('/supervisor/regions'), rb = await b('/supervisor/regions');
   assert.deepEqual(ra.j.regions.map(r => r.name), ['حي الأول']); assert.deepEqual(rb.j.regions.map(r => r.name), ['حي الثاني']);
   assert.deepEqual(ra.j.regions[0].shops.map(s => s.name), ['اسم p1']);
-  assert.deepEqual(Object.keys(ra.j.regions[0].shops[0]).sort(), ['at', 'city', 'completed', 'mine', 'name', 'phone', 'sections', 'state']);
+  assert.deepEqual(Object.keys(ra.j.regions[0].shops[0]).sort(), ['at', 'by_admin', 'city', 'completed', 'mine', 'name', 'phone', 'sections', 'state']);
   assert.equal((await client()('/supervisor/regions')).s, 401); assert.equal((await (await signup('stranger'))('/supervisor/regions')).s, 403);
 });
 
@@ -184,6 +184,42 @@ test('تغيير المشرف: الرمز نفسه يبقى، والتسجيلا
   assert.equal((await adm(`/admin/regions/${g.id}/supervisor`, 'POST', {end: true})).s, 200); assert.equal((await adm(`/admin/regions/${g.id}/supervisor`, 'POST', {end: true})).s, 400);
   assert.equal((await shop('c3', g.code)).res.s, 200, 'البطاقة المطبوعة تبقى صالحة دون مشرف');
   row = await regionRow(g.id); assert.equal(row.supervisor, null); assert.equal(row.total, 3);
+});
+
+test('صاحب المنصة وحده يضيف محلًا إلى حساب مشرف أو يزيله، ولا يضيع ما استحقه المشرف', async () => {
+  const g = await addRegion('حي الإضافة', 'addsup'), other = await addRegion('حي آخر', 'othersup'), none = await addRegion('حي بلا مشرف', '');
+  assert.equal((await adm(`/admin/regions/${none.id}/supervisor`, 'POST', {end: true})).s, 200);
+  const sup = await signup('addsup'), cu = await signup('acu'), kind = {account_type: 'helper', helper_type: 'company', category_ids: [cats[0].id]};
+  const a = await signup('free1', kind), b = await signup('free2', kind), url = `/admin/regions/${g.id}/shops`, add = (c, ids, to = url) => c(to, 'POST', {shop_ids: ids}), page = async c => (await c('/supervisor/regions')).j.regions[0];
+  // مدير آخر وموظف والمشرف نفسه: لا يضيفون ولا يزيلون ولا يرون قائمة المحلات
+  const second = await signup('second'), staff = await signup('stf');
+  db(d => { d.prepare("UPDATE users SET role='admin' WHERE id=?").run(second.id); d.prepare("UPDATE users SET role='staff',perms='support,finance' WHERE id=?").run(staff.id); });
+  for (const c of [second, staff, sup, a]) { assert.equal((await add(c, [a.id])).s, 403); assert.equal((await c(`/admin/regions/${g.id}/free`)).s, 403); assert.equal((await c(`${url}/${a.id}`, 'DELETE')).s, 403); }
+  assert.equal((await second(url)).j.owner, false); assert.equal((await adm(url)).j.owner, true);
+  await job(cu, a, 100); assert.equal((await moneyOf(sup)).pending, 0, 'مهمة قبل الإضافة لا تُحسب للمشرف');
+  // الرفض لا يترك إضافة ناقصة
+  const free = (await adm(`/admin/regions/${g.id}/free`)).j; assert.ok([a.id, b.id].every(id => free.some(x => x.id === id && x.here === 0 && x.phone)));
+  assert.equal((await add(adm, [])).s, 400); assert.equal((await add(adm, 'x')).s, 400); assert.equal((await add(adm, [a.id, 999999])).s, 404); assert.equal((await add(adm, [cu.id])).s, 404, 'حساب عميل ليس محلًا');
+  assert.equal((await add(adm, [a.id], `/admin/regions/${none.id}/shops`)).s, 400, 'لا يُضاف محل إلى منطقة بلا مشرف');
+  assert.equal((await page(sup)).total, 0);
+  assert.equal((await add(adm, [a.id, String(b.id)])).s, 200); assert.equal((await add(adm, [a.id])).s, 409); assert.equal((await add(adm, [a.id], `/admin/regions/${other.id}/shops`)).s, 409, 'لا يُنقل من مشرف إلى آخر دون إزالته أولًا');
+  let v = await page(sup); const s1 = v.shops.find(x => x.name === 'اسم free1');
+  assert.equal(v.total, 2); assert.deepEqual([s1.by_admin, s1.phone, s1.at, s1.state, s1.mine], [1, '', null, 'other', true], 'صاحبه لم يسجّل بالرمز: يظهر منه ما يراه أي زائر فقط');
+  assert.equal((await adm(url)).j.shops.find(x => x.id === a.id).phone.length, 10, 'المالك يرى الجوال');
+  // النسبة من المهام بعد الإضافة، وتتوقف بعد الإزالة، ويبقى السابق
+  await job(cu, a, 500); assert.equal((await moneyOf(sup)).pending, 10);
+  assert.equal((await adm(`${url}/${a.id}`, 'DELETE')).s, 200); assert.equal((await adm(`${url}/${a.id}`, 'DELETE')).s, 404);
+  await job(cu, a, 300); assert.equal((await moneyOf(sup)).pending, 10); assert.equal((await a('/me')).j.user.account_type, 'helper', 'حساب المحل باقٍ');
+  await adm(`/admin/helpers/${a.id}/settle-dues`, 'POST'); assert.equal((await moneyOf(sup)).payable, 10);
+  const d = (await adm(url)).j; assert.deepEqual([d.shops.map(x => x.name), d.gone], [['اسم free2'], 10]);
+  const notes = db(x => x.prepare('SELECT text FROM notifications WHERE user_id=?').all(sup.id)).map(n => n.text).join('\n');
+  assert.match(notes, /أضافت الإدارة إلى حسابك في منطقة حي الإضافة: اسم free1، اسم free2/); assert.match(notes, /أزالت الإدارة من حسابك في منطقة حي الإضافة: اسم free1/);
+  // محل سجّل بالرمز قبل المشرف الحالي: يُسلَّم للمشرف الجديد، ويبقى جواله ظاهرًا لأنه سجّل بالرمز
+  const c1 = await shop('coded', g.code); assert.equal((await adm(`/admin/regions/${g.id}/supervisor`, 'POST', {sup_name: 'الجديد', sup_phone: '0557654321', sup_email: 'newsup@t.sa'})).s, 200);
+  const nw = await signup('newsup'); assert.equal((await adm(`/admin/regions/${g.id}/free`)).j.find(x => x.id === c1.id).here, 1);
+  assert.equal((await add(adm, [c1.id])).s, 200); v = await page(nw); const s2 = v.shops.find(x => x.name === 'اسم coded'); assert.deepEqual([s2.mine, s2.by_admin, s2.phone.length], [true, 0, 10]);
+  await job(cu, c1, 100); assert.equal((await moneyOf(nw)).pending, 2);
+  assert.deepEqual(db(x => x.prepare("SELECT action,COUNT(*) n FROM audit_log WHERE action LIKE 'region_shop_%' GROUP BY action ORDER BY action").all()).map(r => [r.action, r.n]), [['region_shop_add', 2], ['region_shop_remove', 1]]);
 });
 
 test('الحذف للمنطقة الخالية فقط، والإيقاف لا يمس المحلات المسجلة', async () => {

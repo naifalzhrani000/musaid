@@ -251,7 +251,8 @@ const has={logo:x.logo,bio:x.bio,loc:x.lat!=null,phone:x.phone,city:x.city,specs
 // صاحب المنصة: مدير بريده الموثّق ضمن ADMIN_EMAIL. لا يغيّر حساب مدير آخر (كلمة المرور أو الدور أو الإيقاف) ولا يستعيد نسخة إلا هو
 export const isOwner=u=>!!u&&u.role==='admin'&&u.email_verified===1&&ADMINS.has(String(u.email).toLowerCase());
 export const guardAdmin=(a,t)=>{if(t&&t.role==='admin'&&t.id!==a.id&&!isOwner(a))throw err(403,'حساب مدير آخر لا يغيّره إلا صاحب المنصة')};
-export const ownerOnly=c=>{const a=adm(c);if(ADMINS.size&&!isOwner(a))throw err(403,'استعادة النسخ لصاحب المنصة فقط');return a};
+export const ownsSite=a=>!ADMINS.size||isOwner(a);
+export const ownerOnly=(c,msg='استعادة النسخ لصاحب المنصة فقط')=>{const a=adm(c);if(!ownsSite(a))throw err(403,msg);return a};
 const can=(c,area)=>{const u=need(c);if(u.role==='admin')return u;if(u.role==='staff'&&(u.perms||'').split(',').includes(area))return u;throw err(403,'لا تملك صلاحية لهذا القسم')};
 const str=(v,min,max,n)=>{v=String(v??'').trim();if(v.length<min||v.length>max)throw err(400,`${n}: الطول بين ${min} و${max} حرفًا`);return v};
 const num=(v,n)=>{if(v===''||v==null)return null;v=Number(v);if(!(v>=0)||v>1e7)throw err(400,n+' غير صالح');return v};
