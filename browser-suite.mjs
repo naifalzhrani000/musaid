@@ -6,7 +6,7 @@ import {join} from 'node:path';
 
 const port=3021,base=`http://127.0.0.1:${port}`;
 const dbFile=join(tmpdir(),`musaed-e2e-${Date.now()}.db`);
-const server=spawn(process.execPath,['server.js'],{cwd:process.cwd(),env:{...process.env,PORT:String(port),DB_FILE:dbFile,BACKUP_DIR:dbFile+'.backups',ADMIN_EMAIL:'owner@t.sa',EMAIL_VERIFY_REQUIRED:'1',AI_SCHEDULER:'0',RESEND_API_KEY:''},stdio:'ignore'});
+const server=spawn(process.execPath,['server.js'],{cwd:process.cwd(),env:{...process.env,PORT:String(port),DB_FILE:dbFile,BACKUP_DIR:dbFile+'.backups',ADMIN_EMAIL:'owner@t.sa',EMAIL_VERIFY_REQUIRED:'1',LAUNCH_CITIES:'الدمام',AI_SCHEDULER:'0',RESEND_API_KEY:''},stdio:'ignore'});
 const errors=[],expectedDenials=[],results=[];
 let browser;
 try{
@@ -28,12 +28,15 @@ try{
   await page.goto(base,{waitUntil:'networkidle'});
   // بعد المهلة القصيرة ننتظر ظهور محتوى الصفحة، فلا تُحسب صفحة بطيئة صفحةً فارغة
   const settle=async()=>{await page.waitForTimeout(450);await page.waitForFunction(()=>document.querySelector('#app')?.innerText.trim(),null,{timeout:8000}).catch(()=>{})};
+  // ختم التوثيق في القائمة: إطار يعدّ مرات تحميله، لأن نقله من مكانه يعيد تحميله ورسم القائمة فوقه يمحوه
+  await page.evaluate(()=>{const f=document.createElement('iframe');f.onload=()=>window.sealLoads=(window.sealLoads||0)+1;document.querySelector('.sbc-verify-seal').append(f)});
   const publicRoutes=['#/about','#/contact','#/faq','#/complaints','#/terms','#/privacy','#/login','#/register','#/forgot'];
   for(const route of publicRoutes){
     await page.evaluate(h=>location.hash=h,route);await settle();
     const state=await page.locator('#app').innerText().catch(()=>'' );
     results.push({route,rendered:state.trim().length>0,heading:(await page.locator('#app h1,#app h2,#app h3').first().textContent().catch(()=>''))?.trim()||''});
   }
+  results.push({interaction:'Seal stays in the menu while moving between pages',passed:await page.evaluate(()=>!!document.querySelector('#menu .sbc-verify-seal iframe')&&window.sealLoads===1)});
   await page.evaluate(()=>location.hash='#/faq');await page.waitForTimeout(450);
   for(const item of await page.locator('#app .faq-d summary').all())await item.click();
   results.push({interaction:'FAQ expanders',count:await page.locator('#app .faq-d[open]').count()});
@@ -44,7 +47,15 @@ try{
   await page.locator('#ctf button').click();
   await page.getByText('تم إرسال رسالتك، سنرد عليك قريبًا').waitFor({timeout:5000});
   results.push({interaction:'Contact form submit',passed:true});
-  await page.goto(base+'/#/register',{waitUntil:'networkidle'});
+  // زائر بالإنجليزية: خانة المدينة وقائمتها بلا كلمة عربية، واسم المؤسسة لا يُترجم، وصفحة الحساب تقوده إلى الدخول
+  {const o=new DatabaseSync(dbFile);o.prepare("INSERT INTO settings(key,value) VALUES('org_name','مؤسسة فني مصلح التجارية')").run();o.close()}
+  await page.evaluate(()=>{sessionStorage.setItem('lang','en');location.hash='#/register'});await page.reload({waitUntil:'networkidle'});
+  const city=await page.locator('label:has(select[name=city])').evaluate(l=>[l.textContent,...[...l.querySelectorAll('optgroup')].map(g=>g.label)].join(' '));
+  results.push({interaction:'English city field and its list have no Arabic',passed:/^City/.test(city)&&/coming soon/.test(city)&&!/[\u0600-\u06FF]/.test(city)});
+  await page.evaluate(()=>location.hash='#/about');await settle();
+  results.push({interaction:'Establishment name is not translated',passed:(await page.locator('.ab-hero').innerText()).includes('مؤسسة فني مصلح التجارية')});
+  for(const h of ['#/platform-dues','#/agreement/1']){await page.evaluate(h=>location.hash=h,h);await settle();results.push({interaction:h+' sends a visitor to the login page',passed:await page.evaluate(()=>location.hash==='#/login'&&!!document.querySelector('#a input[name=password]'))})}
+  await page.evaluate(()=>{sessionStorage.removeItem('lang');location.hash='#/register'});await page.reload({waitUntil:'networkidle'});
   await page.locator('input[name=name]').fill('مدير الاختبار');
   await page.locator('input[name=phone]').fill('0500001234');
   await page.locator('select[name=city]').selectOption('الدمام');

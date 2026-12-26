@@ -1109,8 +1109,8 @@ body.dchat-mode .dc-sug{border-color:#e4def5;color:var(--g)}
 .hrs-d{display:flex;align-items:center;gap:6px;border:1px solid #e3dcff;border-radius:999px;padding:6px 12px;cursor:pointer}
 .hrs-t{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
 
-/* ختم توثيق التجارة الإلكترونية (المركز السعودي للأعمال): يظهر أسفل القائمة الجانبية فقط */
-#sbcSeal{display:none}#menu #sbcSeal{display:flex;justify-content:center;padding:10px 0 6px}
+/* ختم توثيق التجارة الإلكترونية (المركز السعودي للأعمال): أسفل القائمة، وخارج #menuLinks لأن الروابط يُعاد رسمها مع كل صفحة فتمحو ما بينها */
+#menuLinks{display:contents}#sbcSeal{display:flex;justify-content:center;padding:10px 0 6px}
 
 /* مشرفو المناطق: صفحة تسجيل المحل بالرمز، وصفحة المشرف، والبطاقة، وقسم الإدارة */
 .rg-join .cat-q{display:none}

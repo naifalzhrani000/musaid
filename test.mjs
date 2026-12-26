@@ -6,6 +6,7 @@ import {createHash,createHmac} from 'node:crypto';
 import {existsSync,readdirSync,readFileSync,statSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';import {waitForHealth} from './itest/wait-ready.mjs';
+import vm from 'node:vm';import {SA_CITIES} from './src/saudi-cities.js';import {ASSIST_CITIES} from './data.js';
 let DBF;
 let srv;const B='http://localhost:3999';
 before(async()=>{DBF=join(tmpdir(),'t'+Date.now()+'.db');srv=spawn('node',['server.js'],{env:{...process.env,RESEND_API_KEY:'',REGISTER_PER_HOUR:'1000',ASSISTANT_PER_HOUR:'5000',PORT:3999,DB_FILE:DBF,ADMIN_EMAIL:'admin@t.sa',ADMIN_SETUP_TOKEN:'test-token',UPLOAD_DAILY_MB:'1'},stdio:'ignore'});await waitForHealth(3999,srv)});
@@ -1186,6 +1187,12 @@ const m=/<script src="(\/lang-boot\.js[^"]*)" data-src="(\/i18n-en\.js[^"]*)"/.e
 assert.ok(m,'مُحمِّل اللغة يحمل رابط القاموس');
 assert.equal((await fetch('http://localhost:3999'+m[1])).status,200);
 assert.equal((await fetch('http://localhost:3999'+m[2])).status,200,'القاموس ما زال يُقدَّم');
+});
+
+test('الترجمة الإنجليزية: لكل مدينة في القائمة اسم، وكلمتا «المدينة» و«مؤسسة» بمعناهما الصحيح',()=>{
+const s=readFileSync('public/i18n-en.js','utf8'),window={};vm.runInNewContext(s.slice(0,s.indexOf('/*MORE_END*/')),{window});
+assert.deepEqual([...SA_CITIES,...ASSIST_CITIES].filter(c=>!window.EN_CITIES[c]),[],'مدن بلا اسم إنجليزي');
+assert.deepEqual(['المدينة','مؤسسة','شركة'].map(k=>window.EN_DICT[k]),['City','Establishment','Company']);
 });
 
 test('خصم الدفع: يطبّقه العميل على رابط الدفع بعد وصوله، ويعاد حساب الإجمالي مرة واحدة فقط',async()=>{
