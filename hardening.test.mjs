@@ -134,6 +134,8 @@ test('المدينة لا يفتحها حساب لم يؤكد بريده، وي�
 test('الرسائل والاقتراحات المتتالية تصل ببريد واحد، وغير المؤكد يراسل 3 محلات فقط', async () => {
   const c = mk(), h = shop(), n = mk({verified: 0}); for (let i = 0; i < 6; i++) assert.equal((await say(c, h, 'رسالة ' + i)).s, 200); for (let i = 0; i < 4; i++) assert.equal((await call(c, `/direct/${h.id}/agreements`, 'POST', {amount: 10 + i, description: 'اقتراح'})).s, 200);
   await wait(200); assert.equal(mails(h.email), 2, 'واحد للمحادثة وواحد للاقتراح'); const four = [h, shop(), shop(), shop()]; for (const [i, x] of four.entries()) assert.equal((await say(n, x)).s, i < 3 ? 200 : 403); for (let i = 0; i < 6; i++) await say(n, four[1]); await wait(200); assert.equal(mails(four[1].email), 1, 'غير المؤكد لا يُغرق المحل بالبريد'); assert.equal(mails(four[3].email), 0);
+  // حذف الرسائل لا يفتح محلات جديدة
+  for (const m of db.prepare('SELECT id FROM direct_messages WHERE from_id=?').all(n.id)) assert.equal((await call(n, '/direct/message/' + m.id, 'DELETE')).s, 200); assert.equal((await say(n, shop())).s, 403);
   assert.equal((await say(mk({verified: 0, type: 'helper'}), n)).s, 403, 'المحل يراسل بعد تأكيد بريده'); assert.equal((await call(n, '/report', 'POST', {type: 'user', id: h.id, reason: 'إزعاج'})).s, 403);
   let last; for (let i = 0; i < 25; i++) last = await call(c, `/direct/${h.id}/agreements`, 'POST', {amount: 10, description: 'اقتراح'}); assert.equal(last.s, 429);
 });
@@ -182,6 +184,21 @@ test('المكالمات مغلقة ما لم يُضبط خادمها، والر
   const up = await call(c, '/upload-audio', 'POST', {data: 'data:audio/ogg;base64,' + Buffer.from('OggS' + '.'.repeat(400)).toString('base64')});
   assert.equal((await call(c, '/direct/' + s.id, 'POST', {attachment_id: up.j.id})).s, 200);
   assert.deepEqual((await call(s, '/direct/' + c.id)).j.messages.map(m => [m.body, m.mime]), [['مرفق', 'audio/ogg']]);
+});
+
+test('رموز البريد: 20 في الساعة للشبكة الواحدة مهما كثرت حساباتها، والشبكة الأخرى لا تتأثر', async () => {
+  const ask = ip => call(mk({verified: 0}), '/me/resend-verification', 'POST', {}, {'x-forwarded-for': ip}).then(r => r.s), got = [];
+  for (let i = 0; i < 21; i++) got.push(await ask('198.51.100.9')); assert.deepEqual([got.filter(s => s === 200).length, got[20]], [20, 429]); assert.equal(await ask('198.51.100.77'), 200);
+});
+
+test('الرفع: من لم يؤكد بريده 10 ميجا في اليوم، والمؤكد حده الأعلى', async () => {
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  for (const [verified, s] of [[0, 429], [1, 200]]) { const u = mk({verified}); assert.equal((await call(u, '/upload', 'POST', {data: png})).s, 200); run("INSERT INTO attachments(user_id,mime,data,size) VALUES(?,'image/png','',?)", u.id, 10 * 1048576); assert.equal((await call(u, '/upload', 'POST', {data: png})).s, s) }
+});
+
+test('السجل التجاري لا يقبل رقم جوال، فهو يظهر للناس', async () => {
+  const h = shop(), set = cr_number => call(h, '/me/cr', 'POST', {cr_number}).then(r => r.s); assert.deepEqual([await set('0557654321'), await set(''), await set('٢٠٥٠١٢٣٤٥٦')], [400, 400, 200]);
+  assert.equal(one('SELECT cr_number c FROM users WHERE id=?', h.id).c, '2050123456');
 });
 
 test('رفع ملف بلا دخول يُرفض قبل استقبال محتواه', async () => {

@@ -45,6 +45,11 @@ test('كشف الأرقام: مكتوبة أو منطوقة، ولا يخفي ا
     assert.ok(findNumbers(x).length && maskText(x).includes('••••••'), 'لم يُكشف: ' + x);
   for (const x of ['السعر 150، 200، 350', 'المقاس 120-240-35', '2026-12-25 14:30', '1,500,000 ريال', 'الساعة 10:30 إلى 12:45', 'سعر التركيب مية وخمسين ريال والموعد الساعة خمسة', 'https://www.google.com/maps?q=26.420700,50.088800'])
     assert.equal(maskText(x), x, 'أُخفي خطأً: ' + x);
+  // أرقام بخطوط أخرى: عريضة، وعرض كامل، وهندية، وبنغالية، ومرتفعة، وداخل دوائر
+  for (const x of ['𝟎𝟓𝟓𝟕𝟔𝟓𝟒𝟑𝟐𝟏', '０５５７６５４３２１', '०५५७६५४३२१', '০৫৫৭৬৫৪৩২১', '⁰⁵⁵⁷⁶⁵⁴³²¹', '⓪⑤⑤⑦⑥⑤④③②①'])
+    assert.equal(maskText(`رقمي ${x} كلمني`), 'رقمي •••••• كلمني', 'لم يُكشف: ' + x);
+  for (const x of ['https://www.google.com/maps?q=0557.654321', 'https://www.google.com/maps?q=0557,654321']) assert.equal(maskText(x), '••••••');
+  for (const x of ['https://www.google.com/maps?q=26.4055012345678,50.0555123456789', 'الغرفة 20 م² والسطح 120 م²', 'ماسورة ½ بوصة', 'الدور ① ثم ②']) assert.equal(maskText(x), x, 'أُخفي خطأً: ' + x);
   // نص البرنامج فيه أخطاء سمع. الأول كما خرج فعلًا من تجربة whisper
   for (const x of ['كلمني على رقمي صفر 5.5 هو 1.2.3.4.5.6.7', 'رقمي 055 طيب 123 يعني 45 67', 'صفر خمسة خمسة آه ثلاثمية وعشرين خمسة وأربعين سبعة وستين', 'كلمني على 0551234567'])
     assert.ok(heardNumber(x) >= 0, 'لم يُسمع: ' + x);
@@ -65,8 +70,9 @@ test('الأرقام: لا تصل للطرف الآخر، وتظهر للإدا�
 test('المكالمة: رنين ثم رد ثم إنهاء، ولا يدخلها غير طرفيها', async () => {
   const a = mk({name: 'سارة'}), s = shop({name: 'مؤسسة النور'}), x = mk(), ring = who => call(who, `/direct/${s.id}/call`, 'POST', {offer: SDP}).then(r => r.s);
   assert.equal((await call(a, '/me')).j.calls, true);
-  assert.equal(await ring(a), 403, 'لا مهمة بينهما'); const t = task(s, a, 'started'); assert.equal(await ring(a), 403, 'في الطريق ولم يصل'); assert.equal((await call(s, `/direct/${a.id}/call`, 'POST', {offer: SDP})).s, 403, 'ولا المحل قبل «وصلت»');
-  assert.equal((await call(s, `/agreements/${t}/arrived`, 'POST')).s, 200); task(s, x);
+  const relay = async who => (await call(who, '/call?ice=1')).j.ice.length;
+  assert.equal(await ring(a), 403, 'لا مهمة بينهما'); const t = task(s, a, 'started'); assert.equal(await ring(a), 403, 'في الطريق ولم يصل'); assert.equal(await relay(a), 0, 'لا بيانات خادم الصوت قبل «وصلت»'); assert.equal((await call(s, `/direct/${a.id}/call`, 'POST', {offer: SDP})).s, 403, 'ولا المحل قبل «وصلت»');
+  assert.equal((await call(s, `/agreements/${t}/arrived`, 'POST')).s, 200); assert.deepEqual([await relay(a), await relay(s), await relay(x)], [2, 2, 0]); task(s, x);
   const page = await online(s), {j: {id}} = await call(a, `/direct/${s.id}/call`, 'POST', {offer: SDP});
   assert.ok(id); await until(() => page.got.join('').includes('event: call')); assert.equal((await call(s, '/me')).j.ringing, true);
   const inc = (await call(s, '/call')).j; assert.equal(inc.call.peer.name, 'سارة'); assert.equal(inc.call.sdp, SDP); assert.ok(!JSON.stringify(inc).includes('0560'), 'لا رقم في بيانات المكالمة');

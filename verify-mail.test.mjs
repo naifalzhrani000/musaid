@@ -2,15 +2,15 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import {existsSync, readFileSync} from 'node:fs';
+import {existsSync, readFileSync, writeFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {waitForHealth} from './itest/wait-ready.mjs';
 
 const PORT = 3986, B = `http://localhost:${PORT}`, PASS = 'Sahih-Pass-1';
-const DBF = join(tmpdir(), 'vmail' + Date.now() + '.db'), MAILS = DBF + '.mails';
-const hook = 'data:text/javascript,' + encodeURIComponent(`import{appendFileSync}from'node:fs';globalThis.fetch=async(u,o)=>{const b=JSON.parse(o.body);appendFileSync(${JSON.stringify(MAILS)},JSON.stringify({to:b.to[0],subject:b.subject,text:b.text,reply_to:b.reply_to})+'\\n');return new Response('{}',{status:200})}`);
+const DBF = join(tmpdir(), 'vmail' + Date.now() + '.db'), MAILS = DBF + '.mails', QUOTA = DBF + '.quota';
+const hook = 'data:text/javascript,' + encodeURIComponent(`import{appendFileSync,existsSync,readFileSync}from'node:fs';globalThis.fetch=async(u,o)=>{const b=JSON.parse(o.body);appendFileSync(${JSON.stringify(MAILS)},JSON.stringify({to:b.to[0],subject:b.subject,text:b.text,reply_to:b.reply_to})+'\\n');return new Response('{}',{status:200,headers:existsSync(${JSON.stringify(QUOTA)})?{'x-resend-daily-quota':readFileSync(${JSON.stringify(QUOTA)},'utf8')}:{}})}`);
 let srv, db, seq = 0;
 const mails = to => existsSync(MAILS) ? readFileSync(MAILS, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(m => m.to === to) : [];
 const until = async f => { for (let i = 0; i < 100; i++) { const v = f(); if (v) return v; await new Promise(r => setTimeout(r, 30)); } return f(); };
@@ -78,6 +78,12 @@ test('رسالة «تواصل معنا» تصل إلى بريد الدعم، و�
   assert.equal(got.find(m => m.text.includes('a..b@v.sa')).reply_to, undefined, 'بريد غير سليم لا يعطّل وصول الرسالة');
   await join1('plain@v.sa'); await codeOf('plain@v.sa');
   assert.equal(mails('plain@v.sa')[0].reply_to, undefined, 'رسائل الموقع الأخرى كما كانت');
+});
+
+test('حصة البريد اليومية: الإشعارات تقف عند 70، ورموز التفعيل تبقى تصل، ثم تعود مع حصة جديدة', async () => {
+  const inbox = () => mails('support@v.sa').length, had = inbox(), write = async () => { assert.equal((await client()('/contact', 'POST', {name: 'زائر', email: 'q@v.sa', body: 'رسالة تجربة طويلة'})).s, 200); await new Promise(r => setTimeout(r, 250)); };
+  writeFileSync(QUOTA, '70'); const {c} = await join1('quota@v.sa'); await codeOf('quota@v.sa'); await write(); assert.equal(inbox(), had, 'لا إشعار بعد 70');
+  writeFileSync(QUOTA, '3'); assert.equal((await c('/me/resend-verification', 'POST')).s, 200); await codeOf('quota@v.sa', 2); await write(); assert.equal(inbox(), had + 1);
 });
 
 // الزائر يراسل محلًا باسمه وجواله، ويكمل حسابه عند ضغط «إنهاء المهمة»

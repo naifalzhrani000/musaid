@@ -24,7 +24,9 @@ const close=(k,declined)=>{if(k.done)return;k.done=true;clearTimeout(k.timer);fo
 const later=(k,ms,due)=>{clearTimeout(k.timer);k.timer=setInterval(()=>{try{if(due())close(k)}catch(e){console.error('call:',e.message)}},ms);k.timer.unref()};
 
 // قرار المالك: الاتصال يفتح بعد أن يضغط مقدم الخدمة «وصلت»، ويبقى حتى تنتهي المهمة
-const arrived=(a,b)=>!!get("SELECT 1 x FROM agreements WHERE ((a_id=? AND b_id=?) OR (a_id=? AND b_id=?)) AND status='agreed' AND task_state IN ('arrived','finish_requested') LIMIT 1",a,b,b,a);
+const OPEN="status='agreed' AND task_state IN ('arrived','finish_requested') LIMIT 1";
+const arrived=(a,b)=>!!get(`SELECT 1 x FROM agreements WHERE ((a_id=? AND b_id=?) OR (a_id=? AND b_id=?)) AND ${OPEN}`,a,b,b,a);
+const mayCall=id=>!!get(`SELECT 1 x FROM agreements WHERE (a_id=? OR b_id=?) AND ${OPEN}`,id,id);
 route('POST','/direct/(\\d+)/call',c=>{if(!callsOn)throw err(404,'المكالمات غير مفعّلة');
   const u=need(c),peer=+c.p[0];reach(u,peer);if(!arrived(u.id,peer))throw err(403,'الاتصال يفتح بعد أن يضغط مقدم الخدمة «وصلت»');
   const offer=sdp(c.b.offer);
@@ -39,7 +41,7 @@ route('POST','/direct/(\\d+)/call',c=>{if(!callsOn)throw err(404,'المكالم
 // ring يسمعها المطلوب، وback يسمعها المتصل. من هنا لا من الملفات الثابتة لأن الآيفون يطلب الصوت أجزاءً (Range)
 route('GET','/call/(ring|back)\\.mp3',c=>({file:new URL(`../../public/${c.p[0]}.mp3`,import.meta.url),mime:'audio/mpeg',cache:'public, max-age=86400'}));
 // on: الجهاز الذي عليه المكالمة يثبت أنه موجود. up: وصل الصوت، ومنها تُحسب المدة. loud: الرنة مسموعة الآن في صفحة أمام المطلوب
-route('GET','/call',c=>{const u=need(c),k=calls.get(u.id);if(!k)return{ice:callsOn&&c.q.ice?ice(u.id):[],call:null};
+route('GET','/call',c=>{const u=need(c),k=calls.get(u.id);if(!k)return{ice:callsOn&&c.q.ice&&mayCall(u.id)?ice(u.id):[],call:null};
   if(+c.q.on===k.id){k.seen=Date.now();if(c.q.up&&k.answer)k.up??=Date.now()}else if(c.q.loud&&k.b===u.id)k.loud=Date.now();
   const out=k.a===u.id,p=get("SELECT id,name,(SELECT value FROM settings WHERE key='avatar:'||users.id) avatar FROM users WHERE id=?",out?k.b:k.a);
   return{ice:k.up?[]:ice(u.id),call:{id:k.id,out,on:!!k.answer,peer:p,sdp:k.up?null:(out?k.answer:k.offer)||null}}});

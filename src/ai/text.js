@@ -1,8 +1,9 @@
 // تحليل نصوص عربي بقواعد ثابتة (بلا نموذج لغوي): تصنيف الشكاوى، وكشف محاولات تبادل بيانات الاتصال أو الدفع خارج المنصة.
 import {normAr} from '../core.js';
 
-const AR_DIGITS='٠١٢٣٤٥٦٧٨٩',FA_DIGITS='۰۱۲۳۴۵۶۷۸۹';
-export const latinDigits=s=>String(s||'').replace(/[٠-٩]/g,d=>AR_DIGITS.indexOf(d)).replace(/[۰-۹]/g,d=>FA_DIGITS.indexOf(d));
+// الرقم بأي خط أو شكل (٥ ۵ ५ ５ 𝟓 ⁵ ⑤) يصير رقمًا عاديًا. الطول لا يتغير، لأن مواضع الإخفاء تُحسب عليه
+const isDigit=n=>/\p{Nd}/u.test(String.fromCodePoint(n));
+export const latinDigits=s=>String(s||'').replace(/(?!\d)[\p{Nd}\p{No}]/gu,ch=>{let d=ch.normalize('NFKC');if(!/^\d$/.test(d)){const n=ch.codePointAt(0);if(!isDigit(n))return ch;let zero=n;while(isDigit(zero-1))zero--;d=String((n-zero)%10)}return d.padEnd(ch.length,'\u200b')});
 // يخفي الأرقام الطويلة قبل تخزين أي مقتطف في نتائج الذكاء
 export const maskDigits=s=>latinDigits(s).replace(/\d{4,}/g,m=>m.slice(0,2)+'•'.repeat(m.length-2)).slice(0,140);
 
@@ -35,11 +36,12 @@ export const findNumbers=s=>{
     const b=a+x.length,w=/^\p{L}/u.test(x)?normAr(x):'',d=/^\d$/.test(x)?x:NUM_WORD.get(w)||NUM_WORD.get(w.replace(/^و/,''));
     if(d){run.push({a,b,d,w:!!w,plain:PLAIN_GAP.test(gap)});gap=''}
     else if(/^[^\d\p{L}]/u.test(x)||(run.length&&FILL.has(w)))gap+=x;
-    else{close();if(/(?<![\d.])(?:966|0)5\d{8}(?!\d)/.test(x))out.push([a,b])}
+    else{close();if(/(?<![\d.])(?:966|0)[.,]?5(?:[.,]?\d){8}(?!\d)/.test(x))out.push([a,b])}
   }
   close();return out;
 };
-export const maskText=s=>{const t=String(s??'');let r='',at=0;for(const[a,b]of findNumbers(t)){r+=t.slice(at,a)+'••••••';at=b}return r+t.slice(at)};
+const MASKED=new Map(); // المحادثة نفسها تُفتح مرارًا، فلا يُعاد فحص النص نفسه كل مرة
+export const maskText=s=>{const t=String(s??''),seen=MASKED.get(t);if(seen!==undefined)return seen;let r='',at=0;for(const[a,b]of findNumbers(t)){r+=t.slice(at,a)+'••••••';at=b}r=(r+t.slice(at)).replace(/\p{Cs}/gu,'');if(MASKED.size>=2000)MASKED.clear();MASKED.set(t,r);return r};
 // موضع رقم التواصل في نص مسموع، أو -1. الرقم يُنطق رقمًا رقمًا، ويسمع البرنامج بينه ما ليس منه («صفر 5.5 هو 1.2.3»)، فيُسمح بكلمتين غريبتين
 export const heardNumber=s=>{
   const hit=findNumbers(s)[0];if(hit)return hit[0];
@@ -55,7 +57,7 @@ export const heardNumber=s=>{
 
 // يعيد درجة الاشتباه وأسبابها. التواصل داخل المنصة في كل المراحل، فالجوال والبريد يُحتسبان قبل الاتفاق وبعده
 export const bypassSignals=body=>{
-  const raw=latinDigits(body),compact=raw.replace(/[\s\-.]/g,''),n=normAr(raw),why=[];let score=0;
+  const raw=latinDigits(body),compact=raw.replace(/[\s\-.\u200b-\u200f]/g,''),n=normAr(raw),why=[];let score=0;
   if(/SA\d{22}/i.test(compact)){score+=2;why.push('رقم آيبان في المحادثة')}
   if(/(?:\+?9665|009665|05)\d{8}/.test(compact)){score+=1;why.push('رقم جوال في المحادثة')}
   if(/[\w.+-]+@[\w-]+\.[\w.]+/.test(raw)){score+=1;why.push('بريد إلكتروني في المحادثة')}

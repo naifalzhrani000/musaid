@@ -59,14 +59,16 @@ run("UPDATE agreements SET status='cancelled',updated_at=datetime('now') WHERE i
 // الرسالة: ببريد مفعّل، ولا يبدأ غريب محادثة مع عميل، والموقوف يراسل في مهامه المفتوحة فقط
 // العميل يراسل 3 محلات قبل تأكيد بريده، فالعطل المستعجل لا ينتظر رمزًا. والمحل، والموعد والاتفاق والتقييم: بعد التأكيد
 const UNCONFIRMED_SHOPS=3;
-const writer=(c,peer)=>{const u=need(c);return u.account_type==='client'&&get('SELECT COUNT(DISTINCT to_id) n FROM direct_messages WHERE from_id=? AND to_id<>?',u.id,peer).n<UNCONFIRMED_SHOPS?u:verified(c)};
+const wroteTo=(uid,peer)=>!!get('SELECT 1 x FROM direct_messages WHERE from_id=? AND to_id=? LIMIT 1',uid,peer);
+// العداد «new|» يُحسب مع المحفوظ، فحذف الرسائل لا يفتح محلات جديدة
+const writer=(c,peer)=>{const u=need(c);return u.account_type==='client'&&get('SELECT COUNT(DISTINCT to_id) n FROM direct_messages WHERE from_id=? AND to_id<>?',u.id,peer).n<UNCONFIRMED_SHOPS&&(wroteTo(u.id,peer)||!rateFull('new|'+u.id,UNCONFIRMED_SHOPS,864e5))?u:verified(c)};
 route('POST','/direct/(\\d+)',c=>{const peer=+c.p[0],u=writer(c,peer);if(peer===u.id)throw err(400,'غير صالح');reach(u,peer);if(!openDeal(u.id,peer))restricted(u.id);
 if(rateFull('dm|'+u.id,60))throw err(429,'عدد الرسائل كبير، حاول بعد قليل');
 if(get("SELECT COUNT(*) n FROM direct_messages WHERE from_id=? AND created_at>datetime('now','-1 hour')",u.id).n>=30)throw err(429,'عدد الرسائل كبير، حاول بعد قليل');
 const att=own(u,c.b.attachment_id);const body=str(c.b.body||(att?'مرفق':''),1,1000,'الرسالة');if(/^\[(?:فاتورة المتجر|مكالمة)\]/.test(body))throw err(400,'الرسالة غير صالحة');
 if(att&&voiceOn&&/^audio\//.test(get('SELECT mime FROM attachments WHERE id=?',att).mime)){sendVoice(u.id,peer,att);rateOk('dm|'+u.id,60);return{ok:1}}
 deliver(u,peer,body,att);rateOk('dm|'+u.id,60);return{ok:1}});
-const deliver=(u,peer,body,att)=>{const firstContact=u.account_type==='client'&&!get('SELECT 1 x FROM direct_messages WHERE from_id=? AND to_id=? LIMIT 1',u.id,peer);run('INSERT INTO direct_messages(from_id,to_id,body,attachment_id) VALUES(?,?,?,?)',u.id,peer,body,att);notify(peer,firstContact?`طلب جديد من عميل: ${u.name}`:`رسالة جديدة من ${u.name}`,'#/direct/'+u.id,{mail:false});notifyMessageMail(peer,u,firstContact)};
+const deliver=(u,peer,body,att)=>{const firstContact=u.account_type==='client'&&!wroteTo(u.id,peer);if(firstContact)rateOk('new|'+u.id,UNCONFIRMED_SHOPS,864e5);run('INSERT INTO direct_messages(from_id,to_id,body,attachment_id) VALUES(?,?,?,?)',u.id,peer,body,att);notify(peer,firstContact?`طلب جديد من عميل: ${u.name}`:`رسالة جديدة من ${u.name}`,'#/direct/'+u.id,{mail:false});notifyMessageMail(peer,u,firstContact)};
 startVoice(deliver);
 
 route('POST','/agreements/(\\d+)/request-completion',c=>tx(()=>{const u=need(c),id=+c.p[0];const a=get('SELECT * FROM agreements WHERE id=?',id);if(!a)throw err(404,'الاتفاق غير موجود');if(helperOf(a)!==u.id)throw err(403,'طلب التأكيد للمساعد فقط');throw err(400,'تم استبدال طلب تأكيد الإنجاز، أدخل قيمة شغل اليد من زر المهمة في الشات');if(a.status!=='agreed')throw err(400,'لا يمكن طلب التأكيد في هذه المرحلة');
